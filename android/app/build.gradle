@@ -4,9 +4,12 @@ def build = (System.getenv('BUILD_NO') ?: '1').toInteger()
 // Die Oberfläche kommt unverändert aus dem Hauptordner: eine index.html für Web-App und Android-App
 def web = tasks.register('webAssets', Copy) {
     filteringCharset = 'UTF-8'
-    filesMatching('index.html') { filter { it.replace('<!-- ANDROID -->', '<script src="android.js"></script>') } }
+    filesMatching('index.html') { filter { it.replace('<!-- ANDROID -->', '<script src="android.js"></script><script src="projekte.js"></script>') } }
     from('../..') { include 'index.html', 'icon-192.png', 'lib/**' }
     from('../android.js')
+    from('../projekte.js')
+    from('../python/py-worker.js')
+    from('../py') { into 'py' }
     into 'src/main/assets'
 }
 tasks.named('preBuild') { dependsOn web }
@@ -15,7 +18,7 @@ android {
     namespace 'de.lukaschewitsch.kistudio'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'de.lukaschewitsch.kistudio'; minSdk 26; targetSdk 35; versionCode build; versionName "2.0.$build"
+    defaultConfig { applicationId 'de.lukaschewitsch.kistudio'; minSdk 26; targetSdk 35; versionCode build; versionName "2.1.$build"
         buildConfigField 'boolean', 'PRUEFUNG', 'false' }
     buildTypes {
         // Unsigniert: Der Schlüssel liegt absichtlich nicht im öffentlichen Repository

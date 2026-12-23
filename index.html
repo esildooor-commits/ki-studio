@@ -120,6 +120,12 @@ h1,h2,h3,h4{margin:0}
 .txt th{background:var(--bg2)}
 
 /* Empty */
+.fcards{display:flex;flex-direction:column;gap:.45rem;margin:.6rem 0 .3rem}
+.fcard{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .7rem;border:1px solid var(--bd);border-radius:.75rem;padding:.6rem .7rem;background:var(--bg2);max-width:34rem}
+.fcard .fe{font-size:1.5rem;line-height:1}.fcard .fn{flex:1;min-width:8rem;display:flex;flex-direction:column;overflow-wrap:anywhere}.fcard .fb{display:flex;gap:.35rem}
+.tool summary .dim{white-space:nowrap}.tool summary .dim:nth-of-type(1){overflow:hidden;text-overflow:ellipsis}
+.srow.srow.kurz{flex-direction:row;align-items:center;gap:1rem}.field.row label{display:block}
+.fchip{max-width:11rem;padding:.25rem .65rem;min-width:0}
 .empty{text-align:center;padding:12vh 1rem 2rem;color:var(--tx2)}
 .empty .big{font-size:3rem}
 .empty h2{color:var(--tx);margin:.4rem 0}
@@ -322,6 +328,7 @@ const ICONS = {
   tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
   speak: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
+  folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -437,6 +444,7 @@ async function loadAll() {
   let ags = await DB.get('kv', 'agents');
   if (!ags || !ags.length) ags = structuredClone(PRESET_AGENTS);
   S.agents = ags;
+  if (NATIVE) await NATIVE.X.load();
   S.chats = (await DB.all('chats')).sort((a, b) => b.updatedAt - a.updatedAt);
   const ff = await DB.get('kv', 'fontFile');
   if (ff) await registerFont(ff.buf);
@@ -573,7 +581,7 @@ async function copyText(t) {
   catch { const ta = h('textarea', { value: t, style: { position: 'fixed', opacity: 0 } }); document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
   toast('Kopiert');
 }
-function toast(msg) { const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 2800); }
+function toast(msg) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = h('div', { class: 'toast' }, msg); document.body.append(t); setTimeout(() => t.remove(), 2800); }
 
 /* ===== Anbieter-Adapter: OpenAI-kompatibel, Anthropic, Gemini (alle mit Streaming + Tool-Calling) ===== */
 class ApiError extends Error {
@@ -648,6 +656,7 @@ async function sseRead(res, onData) {
 const attText = (m, native) => {
   let t = m.content || '';
   for (const a of m.attachments || []) {
+    if (a.path) t += `\n\n[Im Arbeitsordner gespeichert als: ${a.path}]`;
     if (a.type === 'text') t += `\n\n[Datei: ${a.name}]\n${a.text}`;
     else if (a.type === 'pdf' && !(native && a.data)) t += `\n\n[PDF: ${a.name}]\n${a.text || '(Kein Text im PDF lesbar – vermutlich ein Scan. Bitte ein Modell mit PDF-Unterstützung wählen, z. B. Claude oder Gemini.)'}`;
   }
@@ -1027,17 +1036,17 @@ const TOOLS = {
   notes_save: {
     label: 'Notiz speichern', description: 'Speichert eine Notiz dauerhaft auf dem Gerät. Gleicher Titel überschreibt die vorhandene Notiz.',
     parameters: { type: 'object', properties: { title: { type: 'string', description: 'Kurzer Titel' }, text: { type: 'string', description: 'Inhalt der Notiz' } }, required: ['title', 'text'] },
-    async run({ title, text }) {
-      const all = await DB.all('notes'); const ex = all.find(n => n.title.toLowerCase() === String(title).toLowerCase());
-      await DB.put('notes', { id: ex?.id || uid(), title: String(title), text: String(text), ts: Date.now() });
+    async run({ title, text }, ctx) {
+      const pid = ctx?.chat?.projectId, all = (await DB.all('notes')).filter(n => n.projectId === pid); const ex = all.find(n => n.title.toLowerCase() === String(title).toLowerCase());
+      await DB.put('notes', { id: ex?.id || uid(), title: String(title), text: String(text), ts: Date.now(), ...(pid ? { projectId: pid } : {}) });
       return ex ? 'Notiz aktualisiert.' : 'Notiz gespeichert.';
     },
   },
   notes_list: {
     label: 'Notizen lesen', description: 'Listet gespeicherte Notizen auf (optional gefiltert nach Suchbegriff).',
     parameters: { type: 'object', properties: { query: { type: 'string', description: 'Optionaler Suchbegriff' } } },
-    async run({ query }) {
-      let all = await DB.all('notes'); const q = (query || '').toLowerCase();
+    async run({ query }, ctx) {
+      let all = (await DB.all('notes')).filter(n => n.projectId === ctx?.chat?.projectId); const q = (query || '').toLowerCase();
       if (q) all = all.filter(n => (n.title + ' ' + n.text).toLowerCase().includes(q));
       all.sort((a, b) => b.ts - a.ts);
       return all.length ? all.slice(0, 30).map(n => `## ${n.title} (${new Date(n.ts).toLocaleDateString('de-DE')})\n${n.text}`).join('\n\n') : 'Keine Notizen gefunden.';
@@ -1148,7 +1157,7 @@ function buildSystem(agent) {
   if (S.settings.dateInPrompt) s += `\n\nAktuelles Datum: ${new Date().toLocaleDateString('de-DE', { dateStyle: 'full' })}. (Nur das Datum, damit der Cache gültig bleibt – die genaue Uhrzeit liefert das Werkzeug get_datetime.)`;
   return s.trim();
 }
-const agentTools = a => (a.tools || []).filter(n => TOOLS[n]).map(n => ({ name: n, description: TOOLS[n].description, parameters: TOOLS[n].parameters }));
+const agentTools = a => (a.tools || []).filter(n => TOOLS[n] && (!NATIVE || NATIVE.X.usable(n))).map(n => ({ name: n, description: TOOLS[n].description, parameters: TOOLS[n].parameters }));
 function buildHistory(chat, agent) {
   let ms = chat.messages.filter(m => !(m.role === 'assistant' && !m.content && !(m.toolCalls && m.toolCalls.length)));
   const resIds = new Set(ms.filter(m => m.role === 'tool' && m.status !== 'running').map(m => m.toolCallId));
@@ -1161,19 +1170,22 @@ function buildHistory(chat, agent) {
   while (ms.length && ms[0].role !== 'user') ms.shift();
   return ms;
 }
-const toolBrief = a => { const v = Object.values(a || {}).find(x => typeof x === 'string'); return v ? '· ' + (v.length > 40 ? v.slice(0, 40) + '…' : v).replace(/\s+/g, ' ') : ''; };
-async function runTool(tc, signal) {
+const argView = a => (typeof a?.code === 'string' ? h('pre', { class: 'pre' }, a.code) : h('pre', { class: 'pre' }, JSON.stringify(a, null, 2)));
+const toolBrief = a => { if (typeof a?.code === 'string') return ''; const v = Object.values(a || {}).find(x => typeof x === 'string'); return v ? '· ' + (v.length > 40 ? v.slice(0, 40) + '…' : v).replace(/\s+/g, ' ') : ''; };
+async function runTool(tc, signal, chat, stand) {
   const t0 = Date.now(), def = TOOLS[tc.name];
   if (!def) return { text: 'Unbekanntes Werkzeug: ' + tc.name, error: true, ms: 0 };
+  if (NATIVE && !NATIVE.X.usable(tc.name)) return { text: 'Diese Funktion ist in den Einstellungen ausgeschaltet.', error: true, ms: 0 };
   if (S.settings.confirm?.[tc.name]) {
-    const ok = await confirmDialog('Werkzeug ausführen?', h('div', null, h('b', null, def.label), h('pre', { class: 'pre' }, JSON.stringify(tc.args, null, 2))), 'Ausführen');
+    const ok = await confirmDialog('Werkzeug ausführen?', h('div', null, h('b', null, def.label), argView(tc.args)), 'Ausführen');
     if (!ok) return { text: 'Vom Nutzer abgelehnt.', error: true, ms: 0 };
   }
   try {
-    let out = await def.run(tc.args || {}, { signal });
+    let out = await def.run(tc.args || {}, { signal, chat, stand }), files, error;
+    if (isPlain(out) && 'text' in out) ({ text: out, files, error } = out);
     if (typeof out !== 'string') out = JSON.stringify(out, null, 2);
     if (out.length > MAX_TOOL_OUT) out = out.slice(0, MAX_TOOL_OUT) + '\n…[gekürzt]';
-    return { text: out || '(leer)', ms: Date.now() - t0 };
+    return { text: out || '(leer)', files: files?.length ? files : undefined, error, ms: Date.now() - t0 };
   } catch (e) { return { text: 'Fehler: ' + errText(e), error: true, ms: Date.now() - t0 }; }
 }
 function liveBinder(am) {
@@ -1197,9 +1209,10 @@ async function runChat(chat) {
 async function runChatInner(chat) {
   const agent = getAgent(chat.agentId), ref = resolveModel(chat), prov = getProv(ref.p);
   const ctrl = new AbortController(); S.running.set(chat.id, ctrl); updateRunUI();
-  const tools = agentTools(agent), system = buildSystem(agent), maxSteps = S.settings.maxSteps || 8;
+  const tools = agentTools(agent); let system = buildSystem(agent), maxSteps = S.settings.maxSteps || 8;
   let finished = false;
   try {
+    if (NATIVE) { await NATIVE.X.keep(chat, agent); await saveChat(chat); system += await NATIVE.X.system(agent, chat); maxSteps = NATIVE.X.steps(maxSteps, tools); }
     for (let step = 0; step < maxSteps; step++) {
       if (ctrl.signal.aborted) { finished = true; break; }
       const am = { id: uid(), role: 'assistant', content: '', reasoning: '', toolCalls: [], ts: Date.now(), model: ref };
@@ -1220,8 +1233,8 @@ async function runChatInner(chat) {
       for (const tc of am.toolCalls) {
         const tm = { id: uid(), role: 'tool', toolCallId: tc.id, name: tc.name, content: '', status: 'running', ts: Date.now() };
         chat.messages.push(tm); refresh(chat);
-        const out = await runTool(tc, ctrl.signal);
-        tm.content = out.text; tm.status = out.error ? 'error' : 'done'; tm.ms = out.ms;
+        const out = await runTool(tc, ctrl.signal, chat, t => { tm.stand = t; refresh(chat); });
+        delete tm.stand; tm.content = out.text; if (out.files) tm.files = out.files; tm.status = out.error ? 'error' : 'done'; tm.ms = out.ms;
         refresh(chat);
         if (ctrl.signal.aborted) break;
       }
@@ -1263,14 +1276,15 @@ async function deleteMsgs(chat, ids) {
 }
 function newChat(agentId) {
   const cur = curChat();
-  if (cur && !cur.messages.length) { if (agentId) cur.agentId = agentId; S.view = 'chat'; S.panelOpen = false; render(); focusInput(); return cur; }
-  const c = { id: uid(), title: 'Neuer Chat', agentId: agentId || (cur && getAgent(cur.agentId).id) || S.agents[0].id, model: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+  agentId = agentId || NATIVE?.X.newAgent();
+  if (cur && !cur.messages.length) { if (NATIVE) cur.projectId = NATIVE.X.newId(); if (agentId) cur.agentId = agentId; S.view = 'chat'; S.panelOpen = false; render(); focusInput(); return cur; }
+  const c = { id: uid(), title: 'Neuer Chat', projectId: NATIVE?.X.newId(), agentId: agentId || (cur && getAgent(cur.agentId).id) || S.agents[0].id, model: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
   S.chats.unshift(c); S.chatId = c.id; S.view = 'chat'; S.panelOpen = false; S.stick = true; cleanupEmpty(); render(); focusInput(); return c;
 }
 function cleanupEmpty() { S.chats = S.chats.filter(c => c.messages.length || c.id === S.chatId); }
 function openChat(id) { S.chatId = id; S.view = 'chat'; S.panelOpen = false; S.stick = true; cleanupEmpty(); render(); }
 function delChat(c) {
-  S.running.get(c.id)?.abort(); S.chats = S.chats.filter(x => x.id !== c.id); DB.del('chats', c.id);
+  S.running.get(c.id)?.abort(); S.chats = S.chats.filter(x => x.id !== c.id); DB.del('chats', c.id); NATIVE?.X.gone(c);
   if (S.chatId === c.id) { const n = S.chats[0]; if (n) S.chatId = n.id; else { S.chatId = null; newChat(); return; } }
   render();
 }
@@ -1336,8 +1350,10 @@ async function pdfToText(buf) {
 }
 async function addFiles(files) {
   for (const f of files) {
+    const n0 = S.pending.length;
     try {
-      if (f.type.startsWith('image/')) S.pending.push({ type: 'image', name: f.name, dataUrl: await shrinkImage(f) });
+      if (NATIVE && await NATIVE.X.attach(f)) { /* Office-Datei */ }
+      else if (f.type.startsWith('image/')) S.pending.push({ type: 'image', name: f.name, dataUrl: await shrinkImage(f) });
       else if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
         if (f.size > 20e6) { toast('PDF zu groß (max. 20 MB): ' + f.name); continue; }
         toast('PDF wird gelesen …');
@@ -1351,6 +1367,7 @@ async function addFiles(files) {
         S.pending.push({ type: 'text', name: f.name, text: t });
       } else toast('Nicht unterstützt: ' + f.name);
     } catch { toast('Fehler bei ' + f.name); }
+    NATIVE?.X.remember(f, n0);
   }
   renderPending();
 }
@@ -1376,30 +1393,31 @@ function render() {
     if (S.panelOpen) app.append(h('div', { class: 'scrim', onclick: () => { S.panelOpen = false; render(); } }));
     renderMessages();
   } else if (S.view === 'compare') app.append(buildCompare());
+  else if (S.view === 'projects') app.append(NATIVE.X.page());
   else if (S.view === 'agents') app.append(buildAgents());
   else app.append(buildSettings());
 }
 function buildRail() {
   const btn = (v, i, t) => h('button', { class: S.view === v ? 'active' : '', title: t, 'aria-label': t, onclick: () => { S.view = v; S.panelOpen = false; render(); } }, ic(i, 20), h('span', { class: 'rl' }, t));
-  return h('nav', { class: 'rail' }, h('div', { class: 'logo' }, '✦'), btn('chat', 'chat', 'Chat'), btn('compare', 'compare', 'Vergleich'), btn('agents', 'bot', 'Agenten'), h('div', { class: 'sp' }), btn('settings', 'settings', 'Einstellungen'));
+  return h('nav', { class: 'rail' }, h('div', { class: 'logo' }, '✦'), btn('chat', 'chat', 'Chat'), NATIVE ? btn('projects', 'folder', 'Projekte') : null, btn('compare', 'compare', 'Vergleich'), btn('agents', 'bot', 'Agenten'), h('div', { class: 'sp' }), btn('settings', 'settings', 'Einstellungen'));
 }
 function buildChatPanel() {
   const list = h('div', { class: 'plist' }); UI.list = list;
   const search = h('input', { class: 'inp', placeholder: 'Chats durchsuchen …', value: S.search, oninput: e => { S.search = e.target.value; renderChatList(); } });
   const p = h('aside', { class: 'panel' + (S.panelOpen ? ' open' : '') },
     h('div', { class: 'ph' }, h('b', null, 'Chats'), h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus'))),
-    h('div', { class: 'ps' }, search), list);
+    NATIVE ? NATIVE.X.picker() : null, h('div', { class: 'ps' }, search), list);
   renderChatList(); return p;
 }
 function renderChatList() {
   const list = UI.list; if (!list) return; list.innerHTML = '';
   const q = S.search.toLowerCase();
-  const items = S.chats.filter(c => c.messages.length && (!q || (c.title + ' ' + c.messages.map(m => m.content || '').join(' ')).toLowerCase().includes(q)));
+  const items = S.chats.filter(c => c.messages.length && (!NATIVE || NATIVE.X.filter(c)) && (!q || (c.title + ' ' + c.messages.map(m => m.content || '').join(' ')).toLowerCase().includes(q)));
   if (!items.length) list.append(h('p', { class: 'dim sm pad' }, q ? 'Keine Treffer.' : 'Noch keine Chats.'));
   for (const c of items) {
     list.append(h('div', { class: 'citem' + (c.id === S.chatId ? ' active' : ''), onclick: () => openChat(c.id) },
       h('span', { class: 'ce' }, getAgent(c.agentId).emoji),
-      h('div', { class: 'ct' }, h('div', { class: 'cname' }, c.title), h('div', { class: 'cmeta' }, (S.running.has(c.id) ? '⏳ ' : '') + fmtDate(c.updatedAt))),
+      h('div', { class: 'ct' }, h('div', { class: 'cname' }, c.title), h('div', { class: 'cmeta' }, (S.running.has(c.id) ? '⏳ ' : '') + (NATIVE ? NATIVE.X.label(c) : '') + fmtDate(c.updatedAt))),
       h('button', { class: 'ib sm', onclick: e => { e.stopPropagation(); chatMenu(c); } }, ic('dots'))));
   }
 }
@@ -1429,13 +1447,14 @@ function buildComposer(chat) {
     }
   });
   ta.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
-  const file = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,application/pdf,.pdf,text/*,.md,.csv,.json,.js,.py,.html,.css,.xml,.yml,.yaml,.log,.sql,.sh', onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } });
+  const file = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,application/pdf,.pdf,text/*,.md,.csv,.json,.js,.py,.html,.css,.xml,.yml,.yaml,.log,.sql,.sh' + (NATIVE ? ',.xlsx,.docx,.pptx' : ''), onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } });
   UI.pend = h('div', { class: 'pend' });
   UI.sendBtn = h('button', { class: 'send', onclick: () => { const c = S.running.get(chat.id); if (c) c.abort(); else doSend(); } });
   const box = h('div', { class: 'cbox' }, UI.pend, ta, h('div', { class: 'ctools' },
     h('button', { class: 'ib', title: 'Datei oder Bild anhängen', onclick: () => file.click() }, ic('clip')), file,
     h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
     NATIVE ? h('button', { class: 'ib', title: 'Diktieren', 'aria-label': 'Diktieren', onclick: () => NATIVE.send({ t: 'listen' }) }, ic('mic')) : null,
+    NATIVE ? NATIVE.X.chip(chat) : null,
     h('span', { class: 'sp' }), UI.sendBtn));
   // Fokus im Textfeld halten, wenn eine Taste der Werkzeugleiste gedrückt wird: sonst verschwindet die Tastatur,
   // das Layout springt und der Tipp auf „Senden“ geht verloren (Handy).
@@ -1494,7 +1513,7 @@ function aiTurn(chat, t, isLast, running) {
     NATIVE ? actBtn('speak', 'Vorlesen', () => readAloud(ams.map(m => m.content).filter(Boolean).join('\n\n'))) : null,
     isLast ? actBtn('refresh', 'Neu generieren', () => regenerate(chat)) : null,
     actBtn('trash', 'Löschen', () => deleteMsgs(chat, t.msgs.map(m => m.id))));
-  return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, acts, stat ? h('div', { class: 'stat' }, stat) : null));
+  return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, NATIVE ? NATIVE.X.files(chat, t.msgs) : null, acts, stat ? h('div', { class: 'stat' }, stat) : null));
 }
 function aiPart(m, toolMsgs, live) {
   const th = h('details', { class: 'think', open: S.settings.thinkOpen || live ? true : null }, h('summary', null, 'Denkprozess'), h('div', { class: 'think-body' }, m.reasoning || ''));
@@ -1506,8 +1525,8 @@ function aiPart(m, toolMsgs, live) {
 function toolCard(tc, tm) {
   const def = TOOLS[tc.name], st = tm ? tm.status : 'running';
   return h('details', { class: 'tool' },
-    h('summary', null, st === 'running' ? h('span', { class: 'spin' }) : ic(st === 'error' ? 'x' : 'tool', 15), h('b', null, def ? def.label : tc.name), h('span', { class: 'dim sm' }, toolBrief(tc.args)), tm && tm.ms ? h('span', { class: 'dim sm' }, (tm.ms / 1000).toFixed(1) + ' s') : null),
-    h('div', { class: 'tbody' }, h('div', { class: 'lbl' }, 'Eingabe'), h('pre', { class: 'pre' }, JSON.stringify(tc.args, null, 2)),
+    h('summary', null, st === 'running' ? h('span', { class: 'spin' }) : ic(st === 'error' ? 'x' : 'tool', 15), h('b', null, def ? def.label : tc.name), h('span', { class: 'dim sm' }, tm?.stand && st === 'running' ? tm.stand : toolBrief(tc.args)), tm && tm.ms ? h('span', { class: 'dim sm' }, (tm.ms / 1000).toFixed(1) + ' s') : null),
+    h('div', { class: 'tbody' }, h('div', { class: 'lbl' }, 'Eingabe'), argView(tc.args),
       tm && tm.content ? [h('div', { class: 'lbl' }, 'Ergebnis'), h('pre', { class: 'pre' }, tm.content)] : null));
 }
 
@@ -1731,10 +1750,11 @@ function settingsTools() {
   const notesBox = h('div'); const drawNotes = async () => {
     notesBox.innerHTML = ''; const ns = (await DB.all('notes')).sort((a, b) => b.ts - a.ts);
     if (!ns.length) notesBox.append(h('p', { class: 'dim sm' }, 'Noch keine Notizen. Der Notiz-Agent legt sie hier ab.'));
-    ns.forEach(n => notesBox.append(h('details', { class: 'tool' }, h('summary', null, h('b', null, n.title), h('span', { class: 'dim sm' }, new Date(n.ts).toLocaleDateString('de-DE'))), h('div', { class: 'tbody' }, h('pre', { class: 'pre' }, n.text), h('button', { class: 'btn sm danger', style: { marginTop: '.4rem' }, onclick: async () => { await DB.del('notes', n.id); drawNotes(); } }, 'Löschen')))));
+    ns.forEach(n => notesBox.append(h('details', { class: 'tool' }, h('summary', null, h('b', null, n.title), n.projectId ? h('span', { class: 'badge' }, S.projects?.find(p => p.id === n.projectId)?.name || 'Projekt') : null, h('span', { class: 'dim sm' }, new Date(n.ts).toLocaleDateString('de-DE'))), h('div', { class: 'tbody' }, h('pre', { class: 'pre' }, n.text), h('button', { class: 'btn sm danger', style: { marginTop: '.4rem' }, onclick: async () => { await DB.del('notes', n.id); drawNotes(); } }, 'Löschen')))));
   }; drawNotes();
   return h('div', null,
-    h('h3', null, 'Vor Ausführung fragen'), h('p', { class: 'dim sm' }, 'Welche Werkzeuge erst nach deiner Bestätigung laufen. Welche Agenten welche Werkzeuge nutzen, stellst du unter „Agenten“ ein.'),
+    NATIVE ? NATIVE.X.switches() : null,
+    h('h3', NATIVE ? { style: { marginTop: '1.4rem' } } : null, 'Vor Ausführung fragen'), h('p', { class: 'dim sm' }, 'Welche Werkzeuge erst nach deiner Bestätigung laufen. Welche Agenten welche Werkzeuge nutzen, stellst du unter „Agenten“ ein.'),
     Object.entries(TOOLS).map(([k, t]) => srow(t.label, sw(!!st.confirm[k], v => { st.confirm[k] = v; save(); }), t.description.slice(0, 90))),
     h('h3', { style: { marginTop: '1.4rem' } }, 'Websuche'),
     srow('Anbieter', select([['tavily', 'Tavily (Schlüssel)'], ['jina', 'Jina (Schlüssel)'], ['searx', 'SearXNG (eigene Adresse)']], st.search.provider, v => { st.search.provider = v; save(); render(); })),
@@ -1750,15 +1770,15 @@ function settingsData() {
   const imp = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importAll(f); } });
   const usage = h('span', { class: 'dim sm' }); navigator.storage?.estimate?.().then(e => { usage.textContent = `Belegt: ${(e.usage / 1048576).toFixed(1)} MB von ca. ${(e.quota / 1073741824).toFixed(1)} GB`; });
   return h('div', null,
-    srow('Backup exportieren', h('div', null, h('label', { class: 'row sm dim', style: { marginBottom: '.4rem' } }, h('input', { type: 'checkbox', onchange: e => { withKeys = e.target.checked; } }), 'API-Schlüssel mitexportieren'), h('button', { class: 'btn', onclick: () => exportAll(withKeys) }, 'Backup speichern (.json)')), 'Chats, Agenten, Anbieter, Einstellungen, Notizen.'),
+    srow('Backup exportieren', h('div', null, h('label', { class: 'row sm dim', style: { marginBottom: '.4rem' } }, h('input', { type: 'checkbox', onchange: e => { withKeys = e.target.checked; } }), 'API-Schlüssel mitexportieren'), h('button', { class: 'btn', onclick: () => exportAll(withKeys) }, 'Backup speichern (.json)')), 'Chats, Agenten, Anbieter, Einstellungen, Notizen.' + (NATIVE ? ' Projekte sind dabei, ihre Dateien nicht.' : '')),
     srow('Backup importieren', h('div', null, h('button', { class: 'btn', onclick: () => imp.click() }, 'Datei wählen'), imp), 'Fügt zusammen; vorhandene Einträge mit gleicher ID werden überschrieben.' + (NATIVE ? ' So holst du auch alles aus der Web-App: dort „Backup speichern“ mit Schlüsseln, hier die Datei wählen und sie danach löschen.' : '')),
-    NATIVE ? srow('Speicher', usage) : srow('Speicher', h('div', null, usage, h('br'), h('button', { class: 'btn sm', onclick: async () => toast((await navigator.storage?.persist?.()) ? 'Dauerhafter Speicher aktiv' : 'Vom Browser nicht gewährt') }, 'Dauerhaften Speicher anfragen')), 'Verhindert, dass der Browser Daten bei Platzmangel löscht.'),
-    srow('Alle Chats löschen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Alle Chats löschen?', 'Das kann nicht rückgängig gemacht werden.', 'Löschen')) { S.running.forEach(c => c.abort()); await DB.clear('chats'); S.chats = []; S.chatId = null; newChat(); S.view = 'settings'; render(); } } }, 'Chats löschen')),
-    srow('Alles zurücksetzen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Wirklich alles löschen?', 'Chats, Schlüssel, Agenten, Notizen und Einstellungen werden entfernt.', 'Alles löschen')) { for (const s of ['kv', 'chats', 'notes']) await DB.clear(s); if (NATIVE) await NATIVE.saveKeys({}); location.reload(); } } }, 'Alles löschen')));
+    NATIVE ? [srow('Speicher', usage, 'Chats, Notizen und Einstellungen.'), NATIVE.X.usageRow()] : srow('Speicher', h('div', null, usage, h('br'), h('button', { class: 'btn sm', onclick: async () => toast((await navigator.storage?.persist?.()) ? 'Dauerhafter Speicher aktiv' : 'Vom Browser nicht gewährt') }, 'Dauerhaften Speicher anfragen')), 'Verhindert, dass der Browser Daten bei Platzmangel löscht.'),
+    srow('Alle Chats löschen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Alle Chats löschen?', 'Das kann nicht rückgängig gemacht werden.', 'Löschen')) { S.running.forEach(c => c.abort()); await DB.clear('chats'); if (NATIVE) await Promise.all(S.chats.map(NATIVE.X.gone)); S.chats = []; S.chatId = null; newChat(); S.view = 'settings'; render(); } } }, 'Chats löschen')),
+    srow('Alles zurücksetzen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Wirklich alles löschen?', 'Chats, Schlüssel, Agenten, Notizen und Einstellungen werden entfernt.', 'Alles löschen')) { for (const s of ['kv', 'chats', 'notes']) await DB.clear(s); if (NATIVE) { await NATIVE.saveKeys({}); await NATIVE.X.reset(); } location.reload(); } } }, 'Alles löschen')));
 }
 async function exportAll(withKeys) {
   const settings = structuredClone(S.settings); if (!withKeys) { settings.search.tavilyKey = ''; settings.search.jinaKey = ''; }
-  const data = { app: 'ki-studio', version: 1, exported: new Date().toISOString(), settings, providers: S.providers.map(p => (withKeys ? p : { ...p, apiKey: '' })), agents: S.agents, chats: S.chats.filter(c => c.messages.length), notes: await DB.all('notes') };
+  const data = { app: 'ki-studio', version: 1, exported: new Date().toISOString(), settings, providers: S.providers.map(p => (withKeys ? p : { ...p, apiKey: '' })), agents: S.agents, chats: S.chats.filter(c => c.messages.length), notes: await DB.all('notes'), ...(NATIVE ? NATIVE.X.export() : {}) };
   download('ki-studio-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(data));
 }
 async function importAll(file) {
@@ -1775,6 +1795,7 @@ async function importAll(file) {
     if (d.agents) await DB.put('kv', d.agents, 'agents');
     for (const c of d.chats || []) await DB.put('chats', c);
     for (const n of d.notes || []) await DB.put('notes', n);
+    if (NATIVE) await NATIVE.X.import(d);
     location.reload();
   } catch (e) { toast('Import fehlgeschlagen: ' + e.message); }
 }
@@ -1782,7 +1803,7 @@ function settingsAbout() {
   const standalone = matchMedia('(display-mode: standalone)').matches;
   if (NATIVE) return h('div', null, h('h3', null, 'KI-Studio ' + NATIVE.version),
     h('p', { class: 'dim' }, 'Android-App. Anfragen gehen direkt von deinem Handy an den jeweiligen Anbieter, ohne Umweg und ohne eigenen Server.'),
-    h('p', { class: 'dim sm' }, 'API-Schlüssel sind mit dem Android-Keystore verschlüsselt. Chats und Notizen liegen im geschützten Speicher der App. Beim Löschen der App ist beides weg, speichere deshalb ab und zu ein Backup.'));
+    h('p', { class: 'dim sm' }, 'API-Schlüssel sind mit dem Android-Keystore verschlüsselt. Chats und Notizen liegen im geschützten Speicher der App. Beim Löschen der App ist beides weg, speichere deshalb ab und zu ein Backup. Dateien in einem selbst gewählten Projektordner bleiben auf dem Handy.'));
   return h('div', null, h('h3', null, 'Mein KI-Studio ' + VERSION),
     h('p', { class: 'dim' }, 'Privater KI-Client im Browser: mehrere Anbieter, Chat mit Verlauf, Agenten mit Werkzeugen und Modellvergleich. Es gibt keinen eigenen Server – Chats und Schlüssel liegen nur auf diesem Gerät, Anfragen gehen direkt an den jeweiligen Anbieter.'),
     h('div', { class: 'srow' }, h('div', { class: 'sl-l' }, 'App installieren', h('div', { class: 'dim sm' }, standalone ? 'Läuft bereits als installierte App.' : 'Funktioniert, wenn die Seite über https (z. B. GitHub Pages) geöffnet ist. Sonst im Chrome-Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm“.')), h('div', { class: 'sl-c' }, S.installEvt ? h('button', { class: 'btn primary', onclick: async () => { S.installEvt.prompt(); await S.installEvt.userChoice; S.installEvt = null; render(); } }, 'Installieren') : null)),

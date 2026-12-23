@@ -1,0 +1,96 @@
+[
+ {
+  "name": "defusedxml",
+  "version": "0.7.1",
+  "file_name": "defusedxml-0.7.1-py2.py3-none-any.whl",
+  "sha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+  "imports": [
+   "defusedxml"
+  ],
+  "depends": []
+ },
+ {
+  "name": "et-xmlfile",
+  "version": "2.0.0",
+  "file_name": "et_xmlfile-2.0.0-py3-none-any.whl",
+  "sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+  "imports": [
+   "et_xmlfile"
+  ],
+  "depends": []
+ },
+ {
+  "name": "fpdf2",
+  "version": "2.9.0",
+  "file_name": "fpdf2-2.9.0-py3-none-any.whl",
+  "sha256": "e57f9eb183a61bbfc1a16ccb3eb68654f9ef3de0d9a78e37015a0df2eb29ab89",
+  "imports": [
+   "fpdf"
+  ],
+  "depends": [
+   "pillow",
+   "fonttools",
+   "defusedxml"
+  ]
+ },
+ {
+  "name": "openpyxl",
+  "version": "3.1.5",
+  "file_name": "openpyxl-3.1.5-py2.py3-none-any.whl",
+  "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+  "imports": [
+   "openpyxl"
+  ],
+  "depends": [
+   "et-xmlfile"
+  ]
+ },
+ {
+  "name": "pypdf",
+  "version": "7.4.2",
+  "file_name": "pypdf-7.4.2-py3-none-any.whl",
+  "sha256": "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7",
+  "imports": [
+   "pypdf"
+  ],
+  "depends": []
+ },
+ {
+  "name": "python-docx",
+  "version": "1.2.0",
+  "file_name": "python_docx-1.2.0-py3-none-any.whl",
+  "sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+  "imports": [
+   "docx"
+  ],
+  "depends": [
+   "lxml",
+   "typing-extensions"
+  ]
+ },
+ {
+  "name": "python-pptx",
+  "version": "1.0.2",
+  "file_name": "python_pptx-1.0.2-py3-none-any.whl",
+  "sha256": "160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba",
+  "imports": [
+   "pptx"
+  ],
+  "depends": [
+   "lxml",
+   "pillow",
+   "xlsxwriter",
+   "typing-extensions"
+  ]
+ },
+ {
+  "name": "xlsxwriter",
+  "version": "3.3.7",
+  "file_name": "xlsxwriter-3.3.7-py3-none-any.whl",
+  "sha256": "84de3a3305e003b4d5a8dfaa48af9b62dc0f3c8a216bda967d032e9e6ec738ae",
+  "imports": [
+   "xlsxwriter"
+  ],
+  "depends": []
+ }
+]

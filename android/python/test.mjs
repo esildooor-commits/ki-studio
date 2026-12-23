@@ -1,0 +1,24 @@
+// Prüft Python-Teil und Helfer ohne Android. Benutzt denselben Worker-Code.
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), py = path.join(here, '..', 'py') + path.sep; let warte, bad = 0;
+globalThis.self = globalThis; globalThis.postMessage = m => { if (!m.stand) warte(m); };
+const nf = fetch; globalThis.fetch = async (u, o) => (String(u).startsWith(py) ? new Response(fs.readFileSync(String(u))) : nf(u, o));
+const code = fs.readFileSync(path.join(here, 'py-worker.js'), 'utf8').replace("import(PYBASE + 'pyodide.mjs')", `import(${JSON.stringify(pathToFileURL(py + 'pyodide.mjs').href)})`);
+new Function('PYBASE', code)(py);
+export const lauf = (code, files = [], lesen) => new Promise(r => { warte = r; self.onmessage({ data: { id: 1, code, files, lesen } }); });
+const ok = (n, c, v) => { console.log('TEST', c ? 'ok    ' : 'FEHLER', n, c ? '' : JSON.stringify(v).slice(0, 700)); if (!c) bad++; };
+let r = await lauf('print("Hallo ä €")\n6*7'); ok('Ausgabe', r.out === 'Hallo ä €\n42', r);
+r = await lauf('import helfer, datetime\nhelfer.excel("Mängel.xlsx", {"Mängel": [["Nr", "Anlage", "Datum", "Kosten"], [1, "Verteiler UV1", datetime.date(2026,12,23), 12.5], [2, "Presse", None, 7.5], ["", "Summe", None, "=SUM(D2:D3)"]]})');
+ok('Excel erstellen', r.files.length === 1 && r.files[0].path === 'Mängel.xlsx' && !r.error, r); const x = r.files[0];
+r = await lauf('import helfer\nprint(helfer.lesen("Mängel.xlsx"))', [x], ['openpyxl']); ok('Excel lesen', /1 \| Verteiler UV1 \| 23\.12\.2026 \| 12\.5/.test(r.out) && /=SUM/.test(r.out) && !r.files.length, r);
+r = await lauf('from openpyxl import load_workbook\nw=load_workbook("Mängel.xlsx"); w.active["B3"]="Presse 2"; w.save("Mängel.xlsx")', [x]); ok('Excel ändern', r.files.length === 1 && !r.error, r);
+r = await lauf('from docx import Document\nd=Document(); d.add_heading("Prüfbericht",1); d.add_paragraph("Größe geprüft"); t=d.add_table(rows=1,cols=2); t.rows[0].cells[0].text="A"; t.rows[0].cells[1].text="B"; d.save("b/Bericht.docx") if False else d.save("Bericht.docx")'); ok('Word erstellen', r.files.length === 1 && !r.error, r); const w = r.files[0];
+r = await lauf('import helfer\nprint(helfer.lesen("Bericht.docx"))', [w], ['python-docx']); ok('Word lesen', r.out === '# Prüfbericht\nGröße geprüft\nA | B', r);
+r = await lauf('import helfer\np=helfer.pdf()\np.set_font("Sans","B",16)\np.cell(0,10,"Prüfprotokoll – 5 € Ω",new_x="LMARGIN",new_y="NEXT")\np.set_font("Sans",size=11)\nwith p.table() as t:\n  for z in [["Nr","Mangel"],["1","Abdeckung fehlt"]]:\n    t.row(z)\np.output("P.pdf")'); ok('PDF erstellen', r.files.length === 1 && !r.error, r); const p = r.files[0];
+r = await lauf('import helfer\nprint(helfer.lesen("P.pdf"))', [p], ['pypdf']); ok('PDF lesen', /Prüfprotokoll – 5 € Ω/.test(r.out) && /Abdeckung fehlt/.test(r.out), r);
+r = await lauf('from pptx import Presentation\np=Presentation(); s=p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text="Übersicht"; s.placeholders[1].text="Punkt 1"; p.save("F.pptx")'); ok('PowerPoint erstellen', r.files.length === 1 && !r.error, r);
+r = await lauf('import helfer\nprint(helfer.lesen("F.pptx"))', [r.files[0]], ['python-pptx']); ok('PowerPoint lesen', /Übersicht[\s\S]*Punkt 1/.test(r.out), r);
+r = await lauf('x=1\nprint("vor")\nx/0'); ok('Fehlermeldung verständlich', /line 3/.test(r.error) && /ZeroDivisionError/.test(r.error) && r.out === 'vor', r);
+r = await lauf('import os\nprint(os.listdir("."))\nx', [{ path: 'u/a.txt', data: new TextEncoder().encode('hi').buffer }]); ok('Nichts bleibt vom letzten Lauf', r.out === "['u']" && /NameError/.test(r.error), r);
+r = await lauf('import helfer\nprint(helfer.lesen("a.csv"))', [{ path: 'a.csv', data: Uint8Array.from([0x47, 0x72, 0xf6, 0xdf, 0x65]).buffer }]); ok('Alte Windows-Textdatei', r.out === 'Größe', r);
+console.log('TEST Python', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(bad ? 1 : 0);

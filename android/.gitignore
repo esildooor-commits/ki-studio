@@ -4,3 +4,4 @@ out/
 app/src/main/assets/
 *.keystore
 *.p12
+py/

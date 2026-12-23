@@ -7,6 +7,7 @@
   const bytes = b64 => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
   const N = window.NATIVE = {
     version: '', on: {}, send: post, bytes,
+    call: (op, args = {}) => new Promise((res, rej) => { const i = ++seq; waits.set(i, { res, rej }); post({ ...args, t: 'call', i, op }); }),
     load: () => new Promise(r => { onLoad = r; post({ t: 'load' }); }),
     saveKeys: v => new Promise((res, rej) => { const i = ++seq; waits.set(i, { res, rej }); post({ t: 'keys', i, v: JSON.stringify(v) }); }),
   };
@@ -18,7 +19,7 @@
       case 'end': if (c) c.end(); break;
       case 'fail': if (c) c.fail(new TypeError(m.x)); break;
       case 'loaded': N.version = m.version || ''; if (onLoad) onLoad(m); break;
-      case 'saved': { const w = waits.get(m.i); waits.delete(m.i); if (w) m.x ? w.rej(new Error(m.x)) : w.res(); break; }
+      case 'ret': case 'saved': { const w = waits.get(m.i); waits.delete(m.i); if (w) m.x ? w.rej(new Error(m.x)) : w.res(m.v); break; }
       default: if (N.on[m.t]) N.on[m.t](m);
     }
   };

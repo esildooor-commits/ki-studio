@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.speech.RecognizerIntent;
@@ -35,12 +36,15 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String TAG = "KIStudio", ORIGIN = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN;
-    private static final int PICK = 1, SAVE = 2, LISTEN = 3;
+    private static final int PICK = 1, SAVE = 2, LISTEN = 3, FOLDER = 4;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Map<Integer, Net.Call> calls = new ConcurrentHashMap<>();
     private Net net;
+    private Files files;
+    private Packages packages;
+    private int folderFor = -1;
     private Vault vault;
     private FrameLayout root;
     private WebView web;
@@ -57,6 +61,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         BusyService.channels(this);
         vault = new Vault(getSharedPreferences("tresor", MODE_PRIVATE));
+        files = new Files(this);
+        packages = new Packages(this);
         root = new FrameLayout(this);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -93,9 +99,13 @@ public class MainActivity extends Activity {
             page = reply;
             try { handle(new JSONObject(m.getData())); } catch (Exception e) { Log.w(TAG, "Nachricht", e); }
         });
-        WebViewAssetLoader files = new WebViewAssetLoader.Builder().addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        WebViewAssetLoader assets = new WebViewAssetLoader.Builder().addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web.setWebViewClient(new WebViewClient() {
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return files.shouldInterceptRequest(r.getUrl()); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (WebViewAssetLoader.DEFAULT_DOMAIN.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith("/py/")) return packages.serve(u.getPath().substring(4));
+                return assets.shouldInterceptRequest(u);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 if (!r.isForMainFrame()) return false;
@@ -152,11 +162,75 @@ public class MainActivity extends Activity {
             case "save": save(m); break;
             case "busy": busy(m.getInt("n")); break;
             case "done": if (!visible) getSystemService(NotificationManager.class).notify(2, BusyService.note(this, BusyService.DONE, m.getString("v"))); break;
+            case "call": call(m); break;
             case "listen": listen(); break;
             case "speak": speak(m.getString("v")); break;
             case "hush": if (tts != null) tts.stop(); break;
             default: break;
         }
+    }
+
+    // ---------- Arbeitsordner ----------
+    private void call(JSONObject m) throws JSONException {
+        int i = m.getInt("i");
+        String op = m.getString("op");
+        if (op.equals("folder")) { folder(i); return; }
+        io.execute(() -> {
+            JSONObject o = new JSONObject();
+            put(o, "t", "ret"); put(o, "i", i);
+            try { put(o, "v", work(op, m)); }
+            catch (Exception | OutOfMemoryError e) { Log.w(TAG, op, e); put(o, "x", Net.text(e)); }
+            send(o);
+        });
+    }
+
+    private Object work(String op, JSONObject m) throws Exception {
+        String r = m.optString("root"), p = m.optString("path");
+        switch (op) {
+            case "list": return files.list(r);
+            case "read": return Base64.encodeToString(files.read(r, p), Base64.NO_WRAP);
+            case "write": files.write(r, p, Base64.decode(m.getString("d"), Base64.NO_WRAP), true); return true;
+            case "add": return files.add(r, p, Base64.decode(m.getString("d"), Base64.NO_WRAP));
+            case "delete": files.delete(r, p); return true;
+            case "copyAll": return files.copyAll(r, m.getString("to"));
+            case "wipe": files.wipe(r); return true;
+            case "open": case "share": {
+                Uri u = files.uri(r, p);
+                boolean open = op.equals("open");
+                Intent x = open ? new Intent(Intent.ACTION_VIEW).setDataAndType(u, Files.mime(p)) : new Intent(Intent.ACTION_SEND).setType(Files.mime(p)).putExtra(Intent.EXTRA_STREAM, u);
+                x.setClipData(ClipData.newRawUri("", u));
+                x.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | (open ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0));
+                ui.post(() -> { try { startActivity(open ? x : Intent.createChooser(x, null)); } catch (ActivityNotFoundException e) { toast("Keine App für diesen Dateityp gefunden"); } });
+                return true;
+            }
+            case "saveAs": {
+                String n = p.substring(p.lastIndexOf('/') + 1);
+                JSONObject s = new JSONObject().put("root", r).put("path", p).put("name", n).put("mime", Files.mime(n));
+                ui.post(() -> { try { save(s); } catch (JSONException e) { Log.w(TAG, "saveAs", e); } });
+                return true;
+            }
+            case "packages": packages.allowed = m.getBoolean("on"); return true;
+            case "clearPackages": Files.rm(packages.dir); return true;
+            case "usage": return new JSONObject().put("files", Files.size(new File(getFilesDir(), "arbeit"))).put("packages", Files.size(packages.dir));
+            default: throw new IOException("Unbekannt: " + op);
+        }
+    }
+
+    private void folder(int i) {
+        reply(folderFor, null);
+        folderFor = i;
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")), FOLDER);
+        } catch (ActivityNotFoundException e) { toast("Keine Ordnerauswahl gefunden"); reply(i, null); folderFor = -1; }
+    }
+
+    private void reply(int i, JSONObject v) {
+        if (i < 0) return;
+        JSONObject o = new JSONObject();
+        put(o, "t", "ret"); put(o, "i", i); put(o, "v", v == null ? JSONObject.NULL : v);
+        send(o);
     }
 
     private static void put(JSONObject o, String k, Object v) { try { o.put(k, v); } catch (JSONException ignored) { } }
@@ -266,9 +340,20 @@ public class MainActivity extends Activity {
             if (result != RESULT_OK || d == null || d.getData() == null) return;
             Uri to = d.getData();
             io.execute(() -> {
-                try (OutputStream o = getContentResolver().openOutputStream(to, "wt")) { o.write(m.getString("v").getBytes(StandardCharsets.UTF_8)); toast("Gespeichert"); }
+                try (OutputStream o = getContentResolver().openOutputStream(to, "wt")) { o.write(m.has("root") ? files.read(m.getString("root"), m.getString("path")) : m.getString("v").getBytes(StandardCharsets.UTF_8)); toast("Gespeichert"); }
                 catch (Exception e) { Log.w(TAG, "Speichern", e); toast("Speichern fehlgeschlagen"); }
             });
+        } else if (what == FOLDER) {
+            JSONObject v = null;
+            if (result == RESULT_OK && d != null && d.getData() != null) {
+                Uri t = d.getData();
+                getContentResolver().takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                String n = files.name(DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t)));
+                v = new JSONObject();
+                put(v, "root", "tree:" + t); put(v, "name", n == null ? "Ordner" : n);
+            }
+            reply(folderFor, v);
+            folderFor = -1;
         } else if (what == LISTEN) {
             ArrayList<String> r = d == null ? null : d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (result == RESULT_OK && r != null && !r.isEmpty()) { JSONObject o = new JSONObject(); put(o, "t", "heard"); put(o, "v", r.get(0)); send(o); }
@@ -290,7 +375,7 @@ public class MainActivity extends Activity {
         CharSequence text = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         io.execute(() -> {
             JSONObject o = new JSONObject();
-            JSONArray files = new JSONArray();
+            JSONArray got = new JSONArray();
             for (Uri u : uris.subList(0, Math.min(6, uris.size()))) {
                 // Nur Inhalte anderer Apps annehmen, nie Pfade auf eigene Dateien
                 if (!"content".equals(u.getScheme()) || (getPackageName() + ".fotos").equals(u.getAuthority())) continue;
@@ -300,10 +385,10 @@ public class MainActivity extends Activity {
                     for (int n; (n = in.read(buf)) > 0; ) { b.write(buf, 0, n); if (b.size() > 20_000_000) throw new IOException("zu groß"); }
                     String name = "Datei";
                     try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0); }
-                    files.put(new JSONObject().put("name", name).put("mime", String.valueOf(getContentResolver().getType(u))).put("d", Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP)));
+                    got.put(new JSONObject().put("name", name).put("mime", String.valueOf(getContentResolver().getType(u))).put("d", Base64.encodeToString(b.toByteArray(), Base64.NO_WRAP)));
                 } catch (Exception | OutOfMemoryError e) { Log.w(TAG, "Teilen", e); toast("Eine Datei konnte nicht übernommen werden (höchstens 20 MB)"); }
             }
-            put(o, "t", "share"); put(o, "text", text == null ? "" : text.toString()); put(o, "files", files);
+            put(o, "t", "share"); put(o, "text", text == null ? "" : text.toString()); put(o, "files", got);
             send(o);
         });
     }
