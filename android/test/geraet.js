@@ -3,15 +3,17 @@ const { execSync } = require('child_process'); const P = 'de.lukaschewitsch.kist
 const sh = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000, maxBuffer: 5e7 }).toString().trim(); } catch (e) { if (e.code === 'ETIMEDOUT') console.log('TEST Hinweis Befehl hing:', c.slice(0, 90)); return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)); let bad = 0;
 const ok = (n, c, v = '') => { console.log('TEST', c ? 'ok    ' : 'FEHLER', n, typeof v === 'string' ? v.slice(0, 200) : JSON.stringify(v).slice(0, 200)); if (!c) bad++; };
+const lage = () => console.log(sh(`adb logcat -d -b events,system,main,crash | grep -E '${P}|am_anr|am_wtf|watchdog|Watchdog|KIStudio|FATAL|gms.persistent.*(died|kill)|am_(kill|proc_died).*(gms|webview)' | grep -vE 'SplashScreenException|PeoplePU' | tail -45 | cut -c1-300 | sed 's/^/TEST-LAGE /'`) + '\n' + sh("adb shell 'uptime; dumpsys window | grep -E \"mCurrentFocus|mFocusedApp\"; pidof " + P + "' | sed 's/^/TEST-LAGE /'"));
 let ws, pid0, id = 0, wait4 = new Map();
-async function connect() {
+async function connect(nochmal = true) {
   for (let k = 0; k < 40; k++) {
     const pid = sh('adb shell pidof ' + P); if (pid) { sh(`adb forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
       try { const l = await (await fetch('http://127.0.0.1:9222/json')).json(); const t = l.find(x => x.type === 'page' && x.url.includes('index.html'));
         if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); pid0 = pid; ws.onclose = () => { for (const f of wait4.values()) f({ result: { exceptionDetails: { text: 'Verbindung getrennt' } } }); wait4.clear(); }; ws.onmessage = e => { const m = JSON.parse(e.data); if (wait4.has(m.id)) { wait4.get(m.id)(m); wait4.delete(m.id); } }; return pid; } } catch { /* noch nicht bereit */ } }
     await wait(1500);
   }
-  throw Error('App nicht erreichbar');
+  sh('adb exec-out screencap -p > android/out/shot-0weg.png'); lage(); if (!nochmal) throw Error('App nicht erreichbar');
+  console.log('TEST Hinweis App nicht erreichbar, neuer Start'); start(); return connect(false);
 }
 const ev = (x, ms = 60000) => new Promise((res, rej) => { const i = ++id; const t = setTimeout(() => rej(Error('Zeit: ' + x.slice(0, 80))), ms); wait4.set(i, m => { clearTimeout(t); const r = m.result; if (r?.exceptionDetails) rej(Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)); else res(r?.result?.value); }); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: `(async()=>{${x}})()`, awaitPromise: true, returnByValue: true, userGesture: true } })); });
 const grund = () => console.log(sh(`adb logcat -d -b all | grep -E 'am_(kill|proc_died|crash|anr)|FATAL|KIStudio|Anzeigeprozess|E chromium|F DEBUG' | grep -E '${P}|KIStudio|chromium|FATAL|DEBUG|webview' | tail -14 | cut -c1-330 | sed 's/^/TEST-WARUM /'`));
@@ -21,7 +23,6 @@ const part = async (n, f) => { for (let k = 0; k < 2; k++) try { return await f(
   if (k) return ok(n, false, String(e.message)); try { ws.close(); } catch { /* zu */ } start(); await connect(); await wait(3000); } };
 const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
 (async () => {
-  const lage = () => console.log(sh(`adb logcat -d -b events,system,main,crash | grep -E '${P}|am_anr|am_wtf|watchdog|Watchdog|KIStudio|FATAL|gms.persistent.*(died|kill)|am_(kill|proc_died).*(gms|webview)' | grep -vE 'SplashScreenException|PeoplePU' | tail -45 | cut -c1-300 | sed 's/^/TEST-LAGE /'`) + '\n' + sh("adb shell 'uptime; dumpsys window | grep -E \"mCurrentFocus|mFocusedApp\"; pidof " + P + "' | sed 's/^/TEST-LAGE /'"));
   for (let k = 1; ; k++) try { start(); await connect(); await wait(2500); await ev('return 1', 20000); break; }
     catch (e) { console.log('TEST Hinweis Start Versuch', k, e.message.slice(0, 100)); sh(`adb exec-out screencap -p > android/out/shot-0start${k}.png`); lage(); if (k === 3) throw e; try { ws.close(); } catch { /* zu */ } sh('adb shell am force-stop ' + P); await wait(3000); }
   ok('Start', await ev("return !!NATIVE&&S.providers.length>10&&!!document.querySelector('.composer')"), await ev('return NATIVE.version'));
@@ -100,5 +101,6 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
   sh(`adb shell input tap ${Math.round(y[0] * y[2])} ${Math.round(y[1] * y[2]) + top}`); await wait(5000); shot('4tastatur');
   { const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName]"); const im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1"); ok('Eingabe ueber der Tastatur', r[0] < y[4] - 150 && r[1] <= r[0], { r, im, top, y }); }
   console.log(sh(`adb logcat -d | grep -E 'FATAL|KIStudio|E AndroidRuntime' | cut -c1-220 | tail -15 | sed 's/^/TEST-LOG /'`));
+  console.log(sh(`adb logcat -d -b events | grep -E 'am_(kill|proc_died|crash|anr)' | grep ${P} | cut -c1-260 | sed 's/^/TEST-ENDE /'`));
   console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0);
 })().catch(e => { console.log('TEST FEHLER Abbruch', e.message, sh(`adb logcat -d | grep -E 'FATAL|KIStudio|E AndroidRuntime|Exception' | cut -c1-250 | tail -20`)); process.exit(0); });
