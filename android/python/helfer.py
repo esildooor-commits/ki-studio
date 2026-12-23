@@ -34,7 +34,7 @@ def excel(pfad, blaetter):
                 c.border = Border(linie, linie, linie, linie)
                 c.alignment = Alignment(wrap_text=True, vertical='center' if r == 1 else 'top')
                 if r == 1:
-                    c.font = Font(bold=True, color='FFFFFF')
+                    c.font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
                     c.fill = PatternFill('solid', fgColor='1F5C4A')
                 elif hasattr(c.value, 'year'):
                     c.number_format = 'DD.MM.YYYY HH:MM' if getattr(c.value, 'hour', 0) else 'DD.MM.YYYY'
