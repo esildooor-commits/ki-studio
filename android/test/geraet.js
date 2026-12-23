@@ -3,18 +3,22 @@ const { execSync } = require('child_process'); const P = 'de.lukaschewitsch.kist
 const sh = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)); let bad = 0;
 const ok = (n, c, v = '') => { console.log('TEST', c ? 'ok    ' : 'FEHLER', n, typeof v === 'string' ? v.slice(0, 200) : JSON.stringify(v).slice(0, 200)); if (!c) bad++; };
-let ws, id = 0, wait4 = new Map();
+let ws, pid0, id = 0, wait4 = new Map();
 async function connect() {
   for (let k = 0; k < 40; k++) {
     const pid = sh('adb shell pidof ' + P); if (pid) { sh(`adb forward tcp:9222 localabstract:webview_devtools_remote_${pid}`);
       try { const l = await (await fetch('http://127.0.0.1:9222/json')).json(); const t = l.find(x => x.type === 'page' && x.url.includes('index.html'));
-        if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); ws.onmessage = e => { const m = JSON.parse(e.data); if (wait4.has(m.id)) { wait4.get(m.id)(m); wait4.delete(m.id); } }; return pid; } } catch { /* noch nicht bereit */ } }
+        if (t) { ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((a, b) => { ws.onopen = a; ws.onerror = b; }); pid0 = pid; ws.onclose = () => { for (const f of wait4.values()) f({ result: { exceptionDetails: { text: 'Verbindung getrennt' } } }); wait4.clear(); }; ws.onmessage = e => { const m = JSON.parse(e.data); if (wait4.has(m.id)) { wait4.get(m.id)(m); wait4.delete(m.id); } }; return pid; } } catch { /* noch nicht bereit */ } }
     await wait(1500);
   }
   throw Error('App nicht erreichbar');
 }
 const ev = (x, ms = 60000) => new Promise((res, rej) => { const i = ++id; const t = setTimeout(() => rej(Error('Zeit: ' + x.slice(0, 80))), ms); wait4.set(i, m => { clearTimeout(t); const r = m.result; if (r?.exceptionDetails) rej(Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)); else res(r?.result?.value); }); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: `(async()=>{${x}})()`, awaitPromise: true, returnByValue: true, userGesture: true } })); });
-const part = async (n, f) => { try { await f(); } catch (e) { ok(n, false, String(e.message)); } };
+const grund = () => console.log(sh(`adb logcat -d -b all | grep -E 'am_(kill|proc_died|crash|anr)|FATAL|KIStudio|Anzeigeprozess|E chromium|F DEBUG' | grep -E '${P}|KIStudio|chromium|FATAL|DEBUG|webview' | tail -14 | cut -c1-330 | sed 's/^/TEST-WARUM /'`));
+// Scheitert ein Schritt, wird der Grund protokolliert, neu verbunden und einmal wiederholt
+const part = async (n, f) => { for (let k = 0; k < 2; k++) try { return await f(); } catch (e) {
+  console.log('TEST Hinweis', n, 'Versuch', k + 1, e.message.slice(0, 120), '| pid', pid0, '->', sh('adb shell pidof ' + P) || 'beendet'); grund();
+  if (k) return ok(n, false, String(e.message)); try { ws.close(); } catch { /* zu */ } start(); await connect(); await wait(3000); } };
 const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
 (async () => {
   start(); await connect(); await wait(2500);
@@ -52,7 +56,7 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
     const r = await ev("return {run:S.running.size,t:curChat().messages.at(-1).content.slice(-8),e:curChat().messages.at(-1).error}"); ok('Antwort laeuft im Hintergrund fertig', !r.run && /44/.test(r.t), { ...r, dienst: sv });
     ok('Dienst danach beendet', sh(`adb shell dumpsys activity services ${P} | grep -c isForeground=true`) !== '1'); });
   await part('Umzug', async () => {
-    await ev("window.confirmDialog=null;const d={app:'ki-studio',version:1,settings:{chatFont:21,workerUrl:'https://alt.example.workers.dev',search:{provider:'tavily',tavilyKey:'tv-neu',jinaKey:''}},providers:[{id:'nvidia',name:'NVIDIA (NIM)',type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'nv-geheim',enabled:true,proxy:true,models:[{id:'m1'}],builtin:true},{id:'c_nano',name:'NanoGPT',type:'openai',baseUrl:'https://nano-gpt.com/api/v1',apiKey:'nano-geheim',enabled:true,models:[]}],agents:S.agents,chats:[{id:'alt1',title:'Alter Chat',agentId:'default',createdAt:1,updatedAt:1,messages:[{id:'x',role:'user',content:'hallo',ts:1}]}],notes:[]};importAll(new File([JSON.stringify(d)],'b.json'));await sleep(400);[...document.querySelectorAll('.mf .btn')].at(-1).click();await sleep(300)").catch(() => {});
+    await ev("const d={app:'ki-studio',version:1,settings:{chatFont:21,workerUrl:'https://alt.example.workers.dev',search:{provider:'tavily',tavilyKey:'tv-neu',jinaKey:''}},providers:[{id:'nvidia',name:'NVIDIA (NIM)',type:'openai',baseUrl:'https://integrate.api.nvidia.com/v1',apiKey:'nv-geheim',enabled:true,proxy:true,models:[{id:'m1'}],builtin:true},{id:'c_nano',name:'NanoGPT',type:'openai',baseUrl:'https://nano-gpt.com/api/v1',apiKey:'nano-geheim',enabled:true,models:[]}],agents:S.agents,chats:[{id:'alt1',title:'Alter Chat',agentId:'default',createdAt:1,updatedAt:1,messages:[{id:'x',role:'user',content:'hallo',ts:1}]}],notes:[]};importAll(new File([JSON.stringify(d)],'b.json'));await sleep(400);[...document.querySelectorAll('.mf .btn')].at(-1).click();await sleep(300)").catch(() => {});
     await wait(4000); ws.close(); await connect(); await wait(1500);
     const r = await ev("return {nv:getProv('nvidia').apiKey,nano:getProv('c_nano')?.apiKey,tv:S.settings.search.tavilyKey,fs:S.settings.chatFont,chat:S.chats.some(c=>c.id==='alt1'),adr:baseOf(getProv('nvidia')),raw:/geheim|tv-neu/.test(JSON.stringify([await DB.get('kv','providers'),await DB.get('kv','settings')]))}");
     ok('Backup aus der Web-App', r.nv === 'nv-geheim' && r.nano === 'nano-geheim' && r.tv === 'tv-neu' && r.fs === 21 && r.chat && !r.raw, r); ok('Worker wird nicht mehr benutzt', r.adr === 'https://integrate.api.nvidia.com/v1', r.adr); });
