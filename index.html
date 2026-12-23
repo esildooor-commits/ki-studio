@@ -123,7 +123,7 @@ h1,h2,h3,h4{margin:0}
 .fcards{display:flex;flex-direction:column;gap:.45rem;margin:.6rem 0 .3rem}
 .fcard{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .7rem;border:1px solid var(--bd);border-radius:.75rem;padding:.6rem .7rem;background:var(--bg2);max-width:34rem}
 .fcard .fe{font-size:1.5rem;line-height:1}.fcard .fn{flex:1;min-width:8rem;display:flex;flex-direction:column;overflow-wrap:anywhere}.fcard .fb{display:flex;gap:.35rem}
-.tool summary .dim{white-space:nowrap}.tool summary .dim:nth-of-type(1){overflow:hidden;text-overflow:ellipsis}
+.tool summary b,.tool summary .dim{white-space:nowrap;flex:none}.tool summary b+.dim{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.tool summary .spin,.tool summary .ic{flex:none}
 .srow.srow.kurz{flex-direction:row;align-items:center;gap:1rem}.field.row label{display:block}
 .ctools .send,.ctools .ib{flex:none}.ctools .ib.an{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}.tchip{flex:none;padding:.25rem .65rem .25rem .45rem;color:var(--accent);border-color:var(--accent)}
 .fchip{max-width:11rem;padding:.25rem .65rem;min-width:0}
@@ -1244,7 +1244,7 @@ function ensureReady(chat) {
 function buildSystem(agent, tools = []) {
   let s = agent.prompt || ''; const has = n => tools.some(t => t.name === n);
   if (S.settings.dateInPrompt) s += `\n\nAktuelles Datum: ${new Date().toLocaleDateString('de-DE', { dateStyle: 'full' })}. (Nur das Datum, damit der Cache gültig bleibt – die genaue Uhrzeit liefert das Werkzeug get_datetime.)`;
-  if (has('web_fetch')) s += '\n\nDu hast Internetzugriff' + (has('web_search') ? ': Suche mit web_search, lies wichtige Treffer mit web_fetch.' : ': Lies Webseiten mit web_fetch und suche mit wikipedia.') + ' Das gilt auch, wenn weiter oben im Chat etwas anderes steht. Nutze das bei aktuellen oder veränderlichen Themen (Nachrichten, Preise, Termine, Versionen, Vorschriften) und wenn du unsicher bist. Nenne dann die Quellen als Links.';
+  if (has('web_fetch')) s += '\n\nDu hast Internetzugriff' + (has('web_search') ? ': Suche mit web_search, lies wichtige Treffer mit web_fetch.' : ': Lies Webseiten mit web_fetch und suche mit wikipedia.') + ' Das gilt auch, wenn weiter oben im Chat etwas anderes steht. Nutze das bei aktuellen oder veränderlichen Themen (Nachrichten, Preise, Termine, Versionen, Vorschriften) und wenn du unsicher bist. Suche sparsam und gezielt: Meist genügen 2 bis 5 Abfragen. Geht es um viele Orte, Geräte oder Firmen, suche zuerst eine Übersicht, statt jedes einzeln abzufragen. Sobald du die Frage beantworten kannst, antworte, statt weiterzusuchen. Nenne die Quellen als Links.';
   return s.trim();
 }
 // Internet: Der Agent gibt vor, ob er ins Netz darf; mit der Weltkugel im Eingabefeld gilt es für den einzelnen Chat
@@ -1261,13 +1261,14 @@ function buildHistory(chat, agent) {
   const callIds = new Set(ms.filter(m => m.role === 'assistant').flatMap(m => (m.toolCalls || []).map(t => t.id)));
   ms = ms.filter(m => m.role !== 'tool' || (callIds.has(m.toolCallId) && m.status !== 'running'));
   ms = ms.filter(m => !(m.role === 'assistant' && !m.content && !(m.toolCalls && m.toolCalls.length)));
+  ms = ms.map(m => (m.hint ? { ...m, content: m.content + '\n\n' + m.hint } : m));
   const n = agent.contextCount || 30;
   if (ms.length > n) ms = ms.slice(-n);
   while (ms.length && ms[0].role !== 'user') ms.shift();
   return ms;
 }
-const argView = a => (typeof a?.code === 'string' ? h('pre', { class: 'pre' }, a.code) : h('pre', { class: 'pre' }, JSON.stringify(a, null, 2)));
-const toolBrief = a => { if (typeof a?.code === 'string') return ''; const v = Object.values(a || {}).find(x => typeof x === 'string'); return v ? '· ' + (v.length > 40 ? v.slice(0, 40) + '…' : v).replace(/\s+/g, ' ') : ''; };
+const argView = a => (typeof a?.code === 'string' ? h('pre', { class: 'pre' }, a.code) : (e => h('pre', { class: 'pre' }, e.length === 1 && typeof e[0] === 'string' ? e[0] : JSON.stringify(a, null, 2)))(Object.values(a || {})));
+const toolBrief = a => { if (typeof a?.code === 'string') return ''; const v = Object.values(a || {}).find(x => typeof x === 'string'); return v ? '· ' + v.slice(0, 120).replace(/\s+/g, ' ') : ''; };
 async function runTool(tc, signal, chat, stand) {
   const t0 = Date.now(), def = TOOLS[tc.name];
   if (!def) return { text: 'Unbekanntes Werkzeug: ' + tc.name, error: true, ms: 0 };
@@ -1304,23 +1305,34 @@ async function runChat(chat) {
   busy(1);
   try { await runChatInner(chat); } finally { busy(-1); NATIVE?.send({ t: 'done', v: 'Antwort ist fertig' }); }
 }
+// Letzter Schritt ohne Werkzeuge: Das Modell bekommt alle bisherigen Ergebnisse als Text und muss damit antworten
+function finalHistory(chat, agent) {
+  const used = chat.messages.filter(m => m.role === 'tool' && m.status === 'done' && m.content), parts = []; let room = 40000;
+  for (const m of used.reverse()) { if (room < 500) break; const c = m.content.slice(0, Math.min(room, 6000)); room -= c.length; parts.unshift(`[${TOOLS[m.name]?.label || m.name}]\n${c}`); }
+  const ms = chat.messages.filter(m => m.role === 'user' || (m.role === 'assistant' && m.content)).map(m => (m.role === 'assistant' ? { ...m, toolCalls: [] } : m)).slice(-(agent.contextCount || 30));
+  const i = ms.findLastIndex(m => m.role === 'user'); if (i < 0) return ms;
+  const u = ms[i]; ms.splice(i, 1);
+  return [...ms, { ...u, content: `${u.content || ''}\n\n---\nBisherige Ergebnisse der Werkzeuge:\n\n${parts.join('\n\n') || '(keine)'}\n\n---\nJetzt stehen keine Werkzeuge mehr zur Verfügung. Beantworte meine Frage jetzt vollständig mit diesen Ergebnissen. Nenne die Quellen als Links, wenn welche dabei sind, und sag kurz, was offen geblieben ist. Kündige keine weiteren Schritte an.` }];
+}
+const answerNow = new Set(); // Chats, in denen der Nutzer sofort eine Antwort möchte
 async function runChatInner(chat) {
   const agent = getAgent(chat.agentId), ref = resolveModel(chat), prov = getProv(ref.p);
   const ctrl = new AbortController(); S.running.set(chat.id, ctrl); updateRunUI();
   const tools = agentTools(agent, chat); let system = buildSystem(agent, tools), maxSteps = S.settings.maxSteps || 8;
   const think = thinkOf(chat); let note = '';
-  let finished = false;
+  let finished = false, zusatz = ''; const seen = new Set(); let webCalls = 0;
   try {
-    if (NATIVE) { await NATIVE.X.keep(chat, agent); await saveChat(chat); system += await NATIVE.X.system(agent, chat); maxSteps = NATIVE.X.steps(maxSteps, tools); }
-    for (let step = 0; step < maxSteps; step++) {
+    if (NATIVE) { await NATIVE.X.keep(chat, agent); await saveChat(chat); zusatz = await NATIVE.X.system(agent, chat); system += zusatz; maxSteps = NATIVE.X.steps(maxSteps, tools); }
+    for (let step = 0; ; step++) {
+      const last = step > 0 && (step >= maxSteps || answerNow.has(chat.id));
       if (ctrl.signal.aborted) { finished = true; break; }
       const am = { id: uid(), role: 'assistant', content: '', reasoning: '', toolCalls: [], ts: Date.now(), model: ref };
       chat.messages.push(am); refresh(chat);
       const live = liveBinder(am), t0 = Date.now();
       try {
-        const res = await callModel({ provider: prov, model: ref.m, system, messages: buildHistory(chat, agent), tools, temperature: agent.temperature, maxTokens: agent.maxTokens, think, signal: ctrl.signal, onNote: t => { note = t; }, onText: t => { am.content += t; live.schedule(); }, onReasoning: t => { am.reasoning += t; live.schedule(); } });
+        const res = await callModel({ provider: prov, model: ref.m, system: last ? buildSystem(agent) + zusatz : system, messages: last ? finalHistory(chat, agent) : buildHistory(chat, agent), tools: last ? [] : tools, temperature: agent.temperature, maxTokens: agent.maxTokens, think, signal: ctrl.signal, onNote: t => { note = t; }, onText: t => { am.content += t; live.schedule(); }, onReasoning: t => { am.reasoning += t; live.schedule(); } });
         if (res.raw) rawBlocks.set(am.id, res.raw);
-        am.toolCalls = res.toolCalls || []; am.usage = res.usage; am.finish = res.finish;
+        am.toolCalls = last ? [] : res.toolCalls || []; am.usage = res.usage; am.finish = res.finish;
       } catch (e) {
         if (ctrl.signal.aborted) am.aborted = true; else { am.error = errText(e); console.error(e); }
       }
@@ -1333,18 +1345,19 @@ async function runChatInner(chat) {
       for (const tc of am.toolCalls) {
         const tm = { id: uid(), role: 'tool', toolCallId: tc.id, name: tc.name, content: '', status: 'running', ts: Date.now() };
         chat.messages.push(tm); refresh(chat);
-        const out = await runTool(tc, ctrl.signal, chat, t => { tm.stand = t; refresh(chat); });
-        delete tm.stand; tm.content = out.text; if (out.files) tm.files = out.files; tm.status = out.error ? 'error' : 'done'; tm.ms = out.ms;
+        const web = WEB_TOOLS.includes(tc.name), k = tc.name + JSON.stringify(tc.args || {});
+        const out = answerNow.has(chat.id) ? { text: 'Übersprungen, der Nutzer möchte jetzt eine Antwort.', error: true } : web && seen.has(k) ? { text: 'Diese Abfrage hast du schon gemacht, das Ergebnis steht oben. Beantworte jetzt die Frage.' } : await runTool(tc, ctrl.signal, chat, t => { tm.stand = t; refresh(chat); });
+        delete tm.stand; tm.content = out.text; if (out.files) tm.files = out.files; tm.status = out.error ? 'error' : 'done'; tm.ms = out.ms; seen.add(k);
+        if (web && ++webCalls >= 4) tm.hint = `[Hinweis der App: Das war Abfrage ${webCalls}. Reicht das für eine Antwort, dann antworte jetzt.]`;
         refresh(chat);
         if (ctrl.signal.aborted) break;
       }
       if (ctrl.signal.aborted) { finished = true; break; }
     }
-    if (!finished) chat.messages.push({ id: uid(), role: 'assistant', content: '', error: `Maximale Anzahl Werkzeug-Schritte (${maxSteps}) erreicht. Schreibe „weiter“, um fortzufahren.`, ts: Date.now(), model: ref });
   } finally {
     for (const m of chat.messages) rawBlocks.delete(m.id);
     for (const m of chat.messages) if (m.role === 'tool' && m.status === 'running') { m.status = 'error'; m.content = 'Abgebrochen'; }
-    S.running.delete(chat.id); chat.updatedAt = Date.now();
+    answerNow.delete(chat.id); S.running.delete(chat.id); chat.updatedAt = Date.now();
     await saveChat(chat); updateRunUI(); refresh(chat); renderChatList();
   }
 }
@@ -1630,7 +1643,7 @@ function aiTurn(chat, t, isLast, running) {
     NATIVE ? actBtn('speak', 'Vorlesen', () => readAloud(ams.map(m => m.content).filter(Boolean).join('\n\n'))) : null,
     isLast ? actBtn('refresh', 'Neu generieren', () => regenerate(chat)) : null,
     actBtn('trash', 'Löschen', () => deleteMsgs(chat, t.msgs.map(m => m.id))));
-  return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, NATIVE ? NATIVE.X.files(chat, t.msgs) : null, acts, stat ? h('div', { class: 'stat' }, stat) : null));
+  return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, NATIVE ? NATIVE.X.files(chat, t.msgs) : null, live && t.msgs.some(m => m.role === 'tool') ? h('button', { class: 'btn sm', disabled: answerNow.has(chat.id) ? true : null, onclick: e => { answerNow.add(chat.id); e.target.disabled = true; e.target.textContent = 'Antwort kommt gleich …'; } }, answerNow.has(chat.id) ? 'Antwort kommt gleich …' : 'Jetzt antworten') : null, acts, stat ? h('div', { class: 'stat' }, stat) : null));
 }
 // Auf- und Zuklappen: Was du selbst antippst, bleibt so, auch wenn die Antwort weiterläuft oder neu gezeichnet wird
 const folds = new Map();
@@ -1861,7 +1874,7 @@ function settingsChat() {
   return h('div', null,
     srow('Standardmodell', dm, 'Wird genutzt, wenn Chat und Agent kein Modell festlegen.'),
     srow('Senden mit', select([['enter', 'Enter (Umschalt+Enter = Zeilenumbruch)'], ['ctrl', 'Strg+Enter'], ['button', 'Nur Senden-Taste']], st.sendKey, v => { st.sendKey = v; save(); })),
-    srow('Max. Werkzeug-Schritte pro Antwort', h('input', { class: 'inp', type: 'number', min: 1, max: 25, value: st.maxSteps, style: { width: '6rem' }, oninput: e => { st.maxSteps = Math.max(1, Math.min(25, +e.target.value || 8)); save(); } }), 'Schutz vor Endlosschleifen der Agenten.'),
+    srow('Höchstens so viele Schritte pro Antwort', h('input', { class: 'inp', type: 'number', min: 1, max: 25, value: st.maxSteps, style: { width: '6rem' }, oninput: e => { st.maxSteps = Math.max(1, Math.min(25, +e.target.value || 8)); save(); } }), 'Danach antwortet das Modell mit dem, was es bis dahin gefunden hat.'),
     srow('Datum im Systemprompt', sw(st.dateInPrompt, v => { st.dateInPrompt = v; save(); }), 'Das Modell kennt dann das heutige Datum.'),
     srow('Claude: Prompt-Caching', sw(st.claudeCache !== false, v => { st.claudeCache = v; save(); }), 'Spart bei langen Chats und PDFs Kosten: Systemprompt, Werkzeuge und Verlauf werden bei Anthropic zwischengespeichert (gilt ca. 5 Minuten). Andere Anbieter cachen automatisch.'),
     srow('Denkprozess', select([['live', 'Offen, solange es denkt'], ['zu', 'Immer zugeklappt'], ['auf', 'Immer offen']], st.thinkOpen === true ? 'auf' : st.thinkOpen === 'zu' ? 'zu' : 'live', v => { st.thinkOpen = v === 'auf' ? true : v === 'zu' ? 'zu' : false; folds.clear(); save(); }), 'Antippen klappt ihn jederzeit auf oder zu.'),

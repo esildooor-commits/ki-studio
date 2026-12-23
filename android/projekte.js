@@ -261,6 +261,8 @@ Helfer: "import helfer"
       if (!st.officeAgent) { if (!S.agents.some(a => a.id === 'office')) { S.agents.splice(1, 0, structuredClone(OFFICE_AGENT)); await saveAgents(); } st.officeAgent = 1; await saveSettings(); }
       // Der allgemeine Assistent darf ins Internet (einmalige Ergänzung für vorhandene Einrichtungen)
       if (!st.webAgent) { const d = S.agents.find(a => a.id === 'default'); if (d) { d.tools = [...new Set([...(d.tools || []), 'web_search', 'web_fetch', 'wikipedia'])]; await saveAgents(); } st.webAgent = 1; await saveSettings(); }
+      // Die Schalter „vorher fragen“ waren missverständlich beschriftet: bei harmlosen Werkzeugen einmalig aus
+      if (!st.frageNeu) { for (const k of ['web_search', 'web_fetch', 'wikipedia', 'get_datetime', 'calculator', 'notes_list', 'files_list', 'file_read']) st.confirm[k] = false; st.frageNeu = 1; await saveSettings(); }
       N.call('packages', { on: on('pakete') }).catch(() => {});
     },
     // Text für den Systemprompt: Projekt und Dateien
@@ -273,7 +275,7 @@ Helfer: "import helfer"
       } catch (e) { s += '\n\nDer Arbeitsordner ist gerade nicht erreichbar: ' + e.message; }
       return s;
     },
-    steps: (n, tools) => Math.max(n, tools.some(t => t.name === 'run_python') ? 15 : tools.some(t => t.name === 'web_search') ? 12 : 0),
+    steps: (n, tools) => Math.max(n, tools.some(t => t.name === 'run_python') ? 15 : 0),
     // Office-Anhang lesen; gibt false zurück, wenn der Dateityp nicht passt
     async attach(f) {
       if (OLD.test(f.name)) { toast('Altes Format. Bitte in Office als .xlsx, .docx oder .pptx speichern.'); return true; }
