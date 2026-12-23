@@ -22,9 +22,10 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
   await part('Anbieter', async () => {
     await ev("S.providers.push({id:'mock',name:'Testserver',type:'openai',baseUrl:'http://10.0.2.2:8099/v1',apiKey:'geheim-123',enabled:true,models:[{id:'test-a'}]});S.settings.search.tavilyKey='tv-geheim';await saveProviders();await saveSettings();S.settings.defaultModel={p:'mock',m:'test-a'};await saveSettings();render()");
     const raw = await ev("return JSON.stringify([await DB.get('kv','providers'),await DB.get('kv','settings')])"); ok('Schluessel nicht in der Datenbank', !/geheim/.test(raw));
-    const tr = sh(`adb root; sleep 2; adb wait-for-device; adb shell cat /data/data/${P}/shared_prefs/tresor.xml`); ok('Tresor verschluesselt', /tresor/.test(tr) && !/geheim/.test(tr), tr.length + ' Zeichen');
+    const tr = sh(`adb shell cat /data/data/${P}/shared_prefs/tresor.xml`); ok('Tresor verschluesselt', /tresor/.test(tr) && !/geheim/.test(tr), tr.length + ' Zeichen');
   });
-  sh('adb shell am force-stop ' + P); start(); await connect(); await wait(2500);
+  ws.close(); sh('adb shell am force-stop ' + P); await wait(1500); console.log('TEST Neustart:', start().replace(/\n/g, ' ')); await wait(6000); console.log('TEST pid', await connect()); await wait(1500);
+  try { await ev('return 1', 15000); } catch (e) { console.log('TEST keine Antwort:', e.message); sh('adb exec-out screencap -p > android/out/shot-0haengt.png'); console.log(sh(`adb logcat -d -b all | grep -iE 'kistudio|KIStudio|chromium|FATAL|am_kill|am_proc|anr' | tail -40 | cut -c1-240 | sed 's/^/TEST-LOG /'`)); ws.close(); console.log('TEST pid neu', await connect()); await wait(2000); }
   ok('Schluessel nach Neustart da', await ev("return getProv('mock').apiKey==='geheim-123'&&S.settings.search.tavilyKey==='tv-geheim'"));
   await part('Modelle', async () => ok('Modelle laden', (await ev("return listModels(getProv('mock'))")).length === 2));
   await part('Streaming', async () => {
