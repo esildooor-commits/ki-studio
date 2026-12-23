@@ -1,6 +1,6 @@
 // Steuert die App im Emulator über die Prüfschnittstelle und meldet Ergebnisse.
 const { execSync } = require('child_process'); const P = 'de.lukaschewitsch.kistudio';
-const sh = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return ''; } };
+const sh = c => { try { return execSync(c, { stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000, maxBuffer: 5e7 }).toString().trim(); } catch (e) { if (e.code === 'ETIMEDOUT') console.log('TEST Hinweis Befehl hing:', c.slice(0, 90)); return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms)); let bad = 0;
 const ok = (n, c, v = '') => { console.log('TEST', c ? 'ok    ' : 'FEHLER', n, typeof v === 'string' ? v.slice(0, 200) : JSON.stringify(v).slice(0, 200)); if (!c) bad++; };
 let ws, pid0, id = 0, wait4 = new Map();
@@ -58,6 +58,7 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
   const oben = () => sh("adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
   const tippe = async (re, n = 12) => { for (let k = 0; k < n; k++) { sh('adb shell uiautomator dump /sdcard/u.xml'); const x = sh('adb shell cat /sdcard/u.xml'); for (const m of x.matchAll(/<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)) if (re.test(m[1])) { sh(`adb shell input tap ${(+m[2] + +m[4]) >> 1} ${(+m[3] + +m[5]) >> 1}`); return true; } await wait(1000); } return false; };
   await part('Python', async () => {
+    start(); await wait(1500);
     let r = await ev("const t=Date.now();const r=await NATIVE.X.PY.exec({code:'import sys\\nprint(sys.version.split()[0], 6*7)'});return {...r,ms:Date.now()-t}", 90000); ok('Python startet', / 42$/.test(r.out), r);
     r = await ev("const o=[];for(const c of [\"from js import fetch\\nawait fetch('https://example.com')\\nprint('OFFEN')\",\"import js\\nprint(hasattr(js,'KIPort'),hasattr(js,'NATIVE'))\",\"from js import fetch\\nawait fetch('https://appassets.androidplatform.net/index.html')\\nprint('OFFEN')\"]){const r=await NATIVE.X.PY.exec({code:c});o.push(r.out+'|'+(r.error||'').slice(-60))}return o", 90000); ok('Python ohne Internet und App-Zugriff', !/OFFEN/.test(r.join()) && /^False False/.test(r[1]), r);
     r = await ev("newChat('office');S.draft='TABELLE bitte';doSend();while(!S.running.size)await sleep(20);while(S.running.size)await sleep(100);const c=curChat();return {l:await NATIVE.X.list(NATIVE.X.rootOf(c)),k:document.querySelectorAll('.fcard').length,t:c.messages.filter(m=>m.role==='tool').map(m=>m.content)}", 120000); ok('Agent erstellt Excel-Datei', r.l.length === 1 && r.l[0].path === 'Prüfliste.xlsx' && r.k === 1, r);
@@ -66,6 +67,7 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
     ok('Word, PDF, PowerPoint, Excel lesen und schreiben', /Verteiler UV1/.test(r['Prüfliste.xlsx']) && /Größe geprüft/.test(r['B.docx']) && /Prüfprotokoll 5 €/.test(r['P.pdf']) && /Übersicht/.test(r['F.pptx']), r);
     r = await ev("const c=curChat();NATIVE.call('packages',{on:false});await sleep(200);const a=await runTool({name:'run_python',args:{code:'import numpy\\nprint(numpy.arange(4).sum())'}},undefined,c);NATIVE.X.PY.kill('');await NATIVE.call('packages',{on:true});const b=await runTool({name:'run_python',args:{code:'import numpy\\nprint(numpy.arange(4).sum())'}},undefined,c);return {a:a.text.slice(-120),b:b.text,u:await NATIVE.call('usage')}", 180000); ok('Zusatzpaket: Schalter und Nachladen', /No module|nicht/.test(r.a) && /Ausgabe:\n6/.test(r.b) && r.u.packages > 1e6, r); });
   await part('Dateien', async () => {
+    start(); await wait(1000);
     let r = await ev("const o=[];for(const [a,b] of [['app:x','../../shared_prefs/tresor.xml'],['app:../shared_prefs','tresor.xml'],['app:x','/data/data/x'],['tree:file:///data','a']])try{await NATIVE.call('read',{root:a,path:b});o.push('OFFEN')}catch(e){o.push(e.message)}return o"); ok('Kein Zugriff ausserhalb des Ordners', !r.includes('OFFEN'), r);
     r = await ev("const c=curChat(),R=NATIVE.X.rootOf(c),w=(op,t)=>NATIVE.call(op,{root:R,path:'u/a.txt',d:btoa(t)});await w('write','1');await w('write','2');const n=await w('add','3');return {n,t:atob(await NATIVE.call('read',{root:R,path:'u/a.txt'})),l:(await NATIVE.X.list(R)).map(f=>f.path)}"); ok('Überschreiben sichert, Hinzufügen benennt um', r.n === 'u/a (2).txt' && r.t === '2' && !r.l.some(x => /^Alt/.test(x)), r);
     await ev("NATIVE.call('share',{root:NATIVE.X.rootOf(curChat()),path:'Prüfliste.xlsx'});return 1"); await wait(2500); const a = oben(); ok('Datei teilen öffnet Auswahl', /Chooser|Resolver/.test(a), a); sh('adb shell input keyevent 4'); await wait(1200);
