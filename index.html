@@ -86,8 +86,8 @@ h1,h2,h3,h4{margin:0}
 .part.live .txt:empty::after{content:"●●●";letter-spacing:.2em;color:var(--tx3);animation:blink 1s infinite;font-size:.7em}
 @keyframes blink{50%{opacity:.25}}
 .think{border-left:3px solid var(--bd);margin:.3rem 0 .6rem;padding:.1rem .75rem;color:var(--tx2);font-size:.9em}
-.think summary{cursor:pointer;font-size:.85rem}
-.think-body{white-space:pre-wrap;margin-top:.3rem;line-height:1.5}
+.think summary{cursor:pointer;font-size:.85rem;padding:.35rem 0;user-select:none}
+.think-body{white-space:pre-wrap;margin-top:.3rem;max-height:45vh;overflow-y:auto;line-height:1.5}
 .tool{border:1px solid var(--bd);border-radius:.65rem;margin:.45rem 0;background:var(--bg2);font-size:.86rem}
 .tool summary{padding:.45rem .7rem;cursor:pointer;display:flex;gap:.5rem;align-items:center}
 .tool .tbody{padding:0 .7rem .6rem}
@@ -125,6 +125,7 @@ h1,h2,h3,h4{margin:0}
 .fcard .fe{font-size:1.5rem;line-height:1}.fcard .fn{flex:1;min-width:8rem;display:flex;flex-direction:column;overflow-wrap:anywhere}.fcard .fb{display:flex;gap:.35rem}
 .tool summary .dim{white-space:nowrap}.tool summary .dim:nth-of-type(1){overflow:hidden;text-overflow:ellipsis}
 .srow.srow.kurz{flex-direction:row;align-items:center;gap:1rem}.field.row label{display:block}
+.ctools .send,.ctools .ib{flex:none}.tchip{flex:none;padding:.25rem .65rem .25rem .45rem;color:var(--accent);border-color:var(--accent)}
 .fchip{max-width:11rem;padding:.25rem .65rem;min-width:0}
 .empty{text-align:center;padding:12vh 1rem 2rem;color:var(--tx2)}
 .empty .big{font-size:3rem}
@@ -329,6 +330,7 @@ const ICONS = {
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
   speak: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
   folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  think: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.800c.7.6 1.100 1.400 1.100 2.200h5c0-.8.4-1.600 1.100-2.200A6 6 0 0 0 12 3z"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -339,7 +341,7 @@ const PRESET_PROVIDERS = [
   { id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o'] },
   { id: 'anthropic', name: 'Anthropic (Claude)', type: 'anthropic', baseUrl: 'https://api.anthropic.com', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'] },
   { id: 'gemini', name: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
-  { id: 'deepseek', name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', models: ['deepseek-chat', 'deepseek-reasoner'] },
+  { id: 'deepseek', name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'] },
   { id: 'openrouter', name: 'OpenRouter', type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'] },
   { id: 'groq', name: 'Groq', type: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
   { id: 'mistral', name: 'Mistral', type: 'openai', baseUrl: 'https://api.mistral.ai/v1', models: ['mistral-large-latest', 'mistral-small-latest'] },
@@ -365,7 +367,7 @@ const PRESET_AGENTS = [
 const DEFAULT_SETTINGS = {
   theme: 'auto', accent: '#00b96b', uiFont: 16, chatFont: 16, codeFont: 13, lineHeight: 1.6,
   fontFamily: 'system', customFont: '', fontFileName: '', contentWidth: 'normal', msgStyle: 'list',
-  defaultModel: null, sendKey: null, maxSteps: 8, dateInPrompt: true, thinkOpen: false, claudeCache: true,
+  defaultModel: null, think: 'auto', sendKey: null, maxSteps: 8, dateInPrompt: true, thinkOpen: false, claudeCache: true,
   confirm: { run_js: true },
   search: { provider: 'tavily', tavilyKey: '', jinaKey: '', searxUrl: '' },
   proxy: 'https://r.jina.ai/{url}',
@@ -666,8 +668,76 @@ const pdfs = m => (m.attachments || []).filter(a => a.type === 'pdf' && a.data);
 const imgs = m => (m.attachments || []).filter(a => a.type === 'image');
 const splitDataUrl = u => { const r = /^data:([^;]+);base64,(.*)$/.exec(u || ''); return r ? { mime: r[1], data: r[2] } : null; };
 
+/* --- Denkstufe ---
+   Jeder Anbieter steuert das Denken anders. thinkVariants liefert die Einstellungen in der Reihenfolge, in der sie versucht werden:
+   Lehnt das Modell eine ab (Fehler 400), kommt die nächste, zuletzt der Standard des Modells. */
+const THINK = [
+  ['auto', 'Auto', 'Das Modell entscheidet selbst.'],
+  ['off', 'Aus', 'Antwortet sofort. Am schnellsten und günstigsten.'],
+  ['low', 'Kurz', 'Denkt kurz nach. Für einfache Fragen.'],
+  ['mid', 'Mittel', 'Ausgewogen.'],
+  ['high', 'Gründlich', 'Für schwierige Aufgaben, Auswertungen und Prüfungen.'],
+  ['max', 'Maximal', 'Denkt am längsten. Langsam und teuer.'],
+];
+const thinkLabel = k => (THINK.find(t => t[0] === k) || THINK[0])[1];
+const thinkOf = chat => chat?.think || S.settings.think || 'auto';
+const EFFORT = { off: ['none', 'minimal', 'low'], low: ['low'], mid: ['medium'], high: ['high'], max: ['max', 'xhigh', 'high'] };
+const claudeVer = m => { const x = /claude-(?:opus|sonnet|haiku|fable|mythos)-(\d)(?:[-.](\d{1,2}))?(?!\d)/.exec(m); return x ? +x[1] + (+x[2] || 0) / 100 : /mythos/.test(m) ? 5 : 3; };
+function thinkVariants(p, model, lv) {
+  const u = p.baseUrl || '', V = (as, body) => ({ as, body });
+  const asOf = e => ({ none: 'off', minimal: 'low', low: 'low', medium: 'mid', high: 'high', xhigh: 'max', max: 'max', default: 'auto' })[e];
+  if (p.type === 'anthropic') {
+    const v = claudeVer(model), ad = { type: 'adaptive', display: 'summarized' };
+    if (lv === 'auto') return v >= 5 ? [V('auto', { thinking: ad })] : [];
+    if (v >= 4.06) return [...(lv === 'off' ? [V('off', { thinking: { type: 'disabled' } })] : []), V(lv === 'off' ? 'low' : lv, { thinking: ad, output_config: { effort: { off: 'low', low: 'low', mid: 'medium', high: 'high', max: 'max' }[lv] } })];
+    return lv === 'off' ? [V('off', {})] : [V(lv, { thinking: { type: 'enabled', budget_tokens: { low: 2048, mid: 8000, high: 16000, max: 32000 }[lv] } })];
+  }
+  if (lv === 'auto') return [];
+  if (p.type === 'gemini') {
+    const g = parseFloat((/gemini-(\d+(?:\.\d+)?)/.exec(model) || [])[1]) || 3, pro = /pro/.test(model);
+    if (g < 2.5) return [];
+    if (g < 3) return [V(lv === 'off' && pro ? 'low' : lv, { thinkingConfig: lv === 'off' ? { thinkingBudget: pro ? 128 : 0 } : { thinkingBudget: { low: 1024, mid: 8192, high: pro ? 24576 : 16384, max: pro ? 32768 : 24576 }[lv], includeThoughts: true } })];
+    return { off: ['minimal', 'low'], low: ['low'], mid: ['medium', 'high'], high: ['high'], max: ['xhigh', 'high'] }[lv].map(l => V(asOf(l), { thinkingConfig: { thinkingLevel: l, includeThoughts: true } }));
+  }
+  const E = EFFORT[lv].map(e => V(asOf(e), { reasoning_effort: e })), onOff = { type: lv === 'off' ? 'disabled' : 'enabled' };
+  if (/deepseek\.com/.test(u)) return [V(lv, lv === 'off' ? { thinking: onOff } : { thinking: onOff, reasoning_effort: { low: 'low', mid: 'high', high: 'high', max: 'max' }[lv] })];
+  if (/openrouter\.ai/.test(u)) return EFFORT[lv].map(e => V(asOf(e), { reasoning: { effort: e } }));
+  if (/nvidia\.com/.test(u)) {
+    if (/gpt-oss/.test(model)) return [V(lv === 'off' ? 'low' : lv === 'max' ? 'high' : lv, { reasoning_effort: { off: 'low', low: 'low', mid: 'medium', high: 'high', max: 'high' }[lv] })];
+    const k = { chat_template_kwargs: { thinking: lv !== 'off', enable_thinking: lv !== 'off' } };
+    if (lv === 'off') return [V('off', k)];
+    const es = /deepseek/.test(model) ? [lv === 'max' ? 'max' : 'high'] : EFFORT[lv];
+    return [...es.map(e => V(asOf(e), { ...k, reasoning_effort: e })), V('auto', k)];
+  }
+  if (/bigmodel\.cn|z\.ai|moonshot\./.test(u)) return [V(lv, { thinking: onOff })];
+  if (/dashscope|aliyuncs/.test(u)) return [V(lv, { enable_thinking: lv !== 'off' })];
+  return E;
+}
+// Stufen, die beim gewählten Modell einen Unterschied machen
+function thinkLevels(p, model) {
+  const u = p?.baseUrl || '';
+  if (/deepseek\.com/.test(u)) return ['auto', 'off', 'low', 'high', 'max'];
+  if (/nvidia\.com/.test(u) && /deepseek/.test(model)) return ['auto', 'off', 'high', 'max'];
+  if (/bigmodel\.cn|z\.ai|moonshot\.|dashscope|aliyuncs/.test(u)) return ['auto', 'off', 'high'];
+  return THINK.map(t => t[0]);
+}
+const thinkOk = new Map(); // welche Variante bei welchem Modell funktioniert hat
+/** Sendet mit der gewünschten Denkstufe; send(extra) liefert die Antwort des Servers */
+async function withThink(o, send) {
+  const lv = o.think || 'auto', key = refKey({ p: o.provider.id, m: o.model }) + '::' + lv, vs = [...thinkVariants(o.provider, o.model, lv), { as: 'auto', body: {} }];
+  for (let i = thinkOk.get(key) || 0; ; i++) {
+    const v = vs[i], res = await send(v.body);
+    if (res.ok) { thinkOk.set(key, i); if (lv !== 'auto' && v.as !== lv) o.onNote?.(v.as === 'auto' ? `„${thinkLabel(lv)}“ kann dieses Modell nicht, es lief mit seinem Standard.` : `„${thinkLabel(lv)}“ kann dieses Modell nicht, es lief mit „${thinkLabel(v.as)}“.`); return res; }
+    const t = await res.text().catch(() => '');
+    if (i < vs.length - 1 && [400, 404, 422].includes(res.status) && /reason|think|effort|template|budget|enum|extra|unrecogni|unknown|not permitted|unsupported/i.test(t)) continue;
+    throw new ApiError(res.status, t);
+  }
+}
+const rawBlocks = new Map(); // Claude: vollständige Antwortblöcke mit Signatur, nur während eines laufenden Auftrags
+const needsReasoning = new Set(); // Modelle, die ihren Denktext zurückhaben wollen
+
 /* --- OpenAI-kompatibel --- */
-function toOpenAI(system, msgs) {
+function toOpenAI(system, msgs, withReasoning) {
   const out = [];
   if (system) out.push({ role: 'system', content: system });
   for (const m of msgs) {
@@ -677,6 +747,7 @@ function toOpenAI(system, msgs) {
     } else if (m.role === 'assistant') {
       const o = { role: 'assistant', content: m.content || '' };
       if (m.toolCalls?.length) o.tool_calls = m.toolCalls.map(t => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args || {}) } }));
+      if (withReasoning) o.reasoning_content = m.reasoning || '';
       out.push(o);
     } else if (m.role === 'tool') out.push({ role: 'tool', tool_call_id: m.toolCallId, content: m.content || '(leer)' });
   }
@@ -692,17 +763,21 @@ async function callOpenAI(o) {
   const headers = { 'Content-Type': 'application/json' };
   if (p.apiKey) headers.Authorization = 'Bearer ' + p.apiKey;
   if (/openrouter\.ai/.test(p.baseUrl)) headers['X-Title'] = 'KI-Studio';
-  let withUsage = true;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (withUsage) body.stream_options = { include_usage: true }; else delete body.stream_options;
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: o.signal });
-    if (!res.ok) {
-      const t = await res.text().catch(() => '');
-      if (attempt === 0 && withUsage && (res.status === 400 || res.status === 422) && /stream_options/i.test(t)) { withUsage = false; continue; }
-      throw new ApiError(res.status, t);
+  // DeepSeek und Kimi verlangen bei Anfragen mit Werkzeugen den Denktext der früheren Antworten zurück, andere melden es per Fehler
+  const key = refKey({ p: p.id, m: o.model });
+  if (o.tools?.length && /deepseek\.com|moonshot\./.test(p.baseUrl)) needsReasoning.add(key);
+  const post = extra => fetch(url, { method: 'POST', headers, body: JSON.stringify({ ...body, ...extra, messages: needsReasoning.has(key) ? toOpenAI(o.system, o.messages, true) : body.messages }), signal: o.signal });
+  body.stream_options = { include_usage: true };
+  const res = await withThink(o, async extra => {
+    for (;;) {
+      const a = await post(extra); if (a.ok || ![400, 422].includes(a.status)) return a;
+      const t = await a.text().catch(() => '');
+      if (body.stream_options && /stream_options/i.test(t)) { delete body.stream_options; continue; }
+      if (!needsReasoning.has(key) && /reasoning_content/i.test(t)) { needsReasoning.add(key); continue; }
+      return new Response(t, { status: a.status });
     }
-    return readOpenAI(res, o);
-  }
+  });
+  return readOpenAI(res, o);
 }
 // Cache-Treffer je nach Anbieter: OpenAI & Co. (prompt_tokens_details.cached_tokens), DeepSeek (prompt_cache_hit_tokens)
 const oaUsage = u => ({ in: u.prompt_tokens, out: u.completion_tokens, cache: u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? u.cached_tokens ?? u.cache_read_input_tokens });
@@ -712,7 +787,7 @@ async function readOpenAI(res, o) {
   if (!(res.headers.get('content-type') || '').includes('event-stream')) {
     const j = await res.json(); const msg = j.choices?.[0]?.message || {};
     text = msg.content || ''; if (text) o.onText(text);
-    reasoning = msg.reasoning_content || ''; if (reasoning) o.onReasoning(reasoning);
+    reasoning = msg.reasoning_content || msg.reasoning || ''; if (reasoning) o.onReasoning(reasoning);
     const toolCalls = (msg.tool_calls || []).map(t => ({ id: t.id || 'call_' + uid(), name: t.function?.name, args: safeJSON(t.function?.arguments) }));
     if (j.usage) usage = oaUsage(j.usage);
     return { text, reasoning, toolCalls, usage, finish: j.choices?.[0]?.finish_reason };
@@ -740,10 +815,10 @@ async function readOpenAI(res, o) {
 }
 
 /* --- Anthropic --- */
-function toAnthropic(msgs) {
-  const out = [];
+function toAnthropic(msgs, blocks) {
+  const out = [], lastUser = msgs.findLastIndex(m => m.role === 'user');
   const push = (role, content) => { const l = out[out.length - 1]; if (l && l.role === role) l.content.push(...content); else out.push({ role, content }); };
-  for (const m of msgs) {
+  for (const [i, m] of msgs.entries()) {
     if (m.role === 'user') {
       const c = [];
       for (const a of imgs(m)) { const d = splitDataUrl(a.dataUrl); if (d) c.push({ type: 'image', source: { type: 'base64', media_type: d.mime, data: d.data } }); }
@@ -751,6 +826,9 @@ function toAnthropic(msgs) {
       c.push({ type: 'text', text: attText(m, true) || '(leer)' });
       push('user', c);
     } else if (m.role === 'assistant') {
+      // Innerhalb eines Auftrags gehören die Denkblöcke unverändert zurück; bei älteren Nachrichten dürfen sie fehlen
+      const rb = blocks && i > lastUser && rawBlocks.get(m.id);
+      if (rb) { push('assistant', rb.filter(b => b.type !== 'tool_use' || (m.toolCalls || []).some(t => t.id === b.id)).map(b => ({ ...b }))); continue; }
       const c = [];
       if (m.content) c.push({ type: 'text', text: m.content });
       for (const t of m.toolCalls || []) c.push({ type: 'tool_use', id: t.id, name: t.name, input: t.args || {} });
@@ -763,9 +841,8 @@ function toAnthropic(msgs) {
 }
 async function callAnthropic(o) {
   const p = o.provider, url = joinUrl(baseOf(p).replace(/\/v1\/?$/, ''), '/v1/messages');
-  const body = { model: o.model, max_tokens: o.maxTokens || 8192, stream: true, messages: toAnthropic(o.messages) };
+  const body = { model: o.model, stream: true, messages: toAnthropic(o.messages, true) };
   if (o.system) body.system = o.system;
-  if (o.temperature != null) body.temperature = o.temperature;
   if (o.tools?.length) body.tools = o.tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters }));
   if (S.settings.claudeCache !== false) {
     // Prompt-Caching: Systemprompt, Werkzeuge und Chatverlauf (bis zur letzten Nachricht) werden zwischengespeichert (max. 4 Markierungen)
@@ -775,17 +852,29 @@ async function callAnthropic(o) {
     const lm = body.messages[body.messages.length - 1], lb = lm?.content?.[lm.content.length - 1];
     if (lb) lb.cache_control = cc;
   }
-  const res = await fetch(url, { method: 'POST', signal: o.signal, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
-  if (!res.ok) throw new ApiError(res.status, await res.text().catch(() => ''));
+  const send = extra => {
+    const on = extra.thinking && extra.thinking.type !== 'disabled', b = { ...body, ...extra }, bud = extra.thinking?.budget_tokens || 0;
+    b.max_tokens = Math.max(o.maxTokens || (on ? (['high', 'max'].includes(o.think) ? 32000 : 16000) : 8192), bud ? bud + 4096 : 0);
+    // Neuere Modelle und Anfragen mit Denken nehmen keine eigene Temperatur an
+    if (o.temperature != null && !on && claudeVer(o.model) < 4.07) b.temperature = Math.min(1, o.temperature);
+    return fetch(url, { method: 'POST', signal: o.signal, body: JSON.stringify(b), headers: { 'Content-Type': 'application/json', 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
+  };
+  const res = await withThink(o, async extra => {
+    const a = await send(extra); if (a.status !== 400) return a;
+    const t = await a.text().catch(() => '');
+    if (/signature|thinking.{0,40}block|block.{0,40}thinking/i.test(t) && o.messages.some(m => rawBlocks.has(m.id))) { rawBlocks.clear(); body.messages = toAnthropic(o.messages); return send(extra); }
+    return new Response(t, { status: 400 });
+  });
   let text = '', reasoning = '', finish = null; const usage = { in: 0, out: 0, cache: 0 }; const blocks = {};
   await sseRead(res, (ev, d) => {
     let j; try { j = JSON.parse(d); } catch { return; }
     if (j.type === 'message_start') { const u = j.message?.usage || {}; usage.cache = u.cache_read_input_tokens || 0; usage.cacheWrite = u.cache_creation_input_tokens || 0; usage.in = (u.input_tokens || 0) + usage.cache + usage.cacheWrite; }
-    else if (j.type === 'content_block_start') blocks[j.index] = { type: j.content_block.type, id: j.content_block.id, name: j.content_block.name, json: '' };
+    else if (j.type === 'content_block_start') blocks[j.index] = { type: j.content_block.type, id: j.content_block.id, name: j.content_block.name, json: '', text: j.content_block.text || j.content_block.thinking || '', sig: j.content_block.signature || '', data: j.content_block.data };
     else if (j.type === 'content_block_delta') {
       const dl = j.delta, b = blocks[j.index];
-      if (dl.type === 'text_delta') { text += dl.text; o.onText(dl.text); }
-      else if (dl.type === 'thinking_delta') { reasoning += dl.thinking; o.onReasoning(dl.thinking); }
+      if (dl.type === 'text_delta') { text += dl.text; if (b) b.text += dl.text; o.onText(dl.text); }
+      else if (dl.type === 'thinking_delta') { reasoning += dl.thinking; if (b) b.text += dl.thinking; o.onReasoning(dl.thinking); }
+      else if (dl.type === 'signature_delta' && b) b.sig += dl.signature;
       else if (dl.type === 'input_json_delta' && b) b.json += dl.partial_json;
     } else if (j.type === 'message_delta') {
       if (j.usage?.output_tokens != null) usage.out = j.usage.output_tokens;
@@ -793,7 +882,8 @@ async function callAnthropic(o) {
     } else if (j.type === 'error') throw new ApiError(0, JSON.stringify({ error: j.error }));
   });
   const toolCalls = Object.values(blocks).filter(b => b.type === 'tool_use').map(b => ({ id: b.id, name: b.name, args: safeJSON(b.json) }));
-  return { text, reasoning, toolCalls, usage, finish };
+  const all = Object.values(blocks), raw = all.some(b => /thinking/.test(b.type)) ? all.map(b => (b.type === 'thinking' ? { type: 'thinking', thinking: b.text, signature: b.sig } : b.type === 'redacted_thinking' ? { type: b.type, data: b.data } : b.type === 'tool_use' ? { type: b.type, id: b.id, name: b.name, input: safeJSON(b.json) } : b.type === 'text' && b.text ? { type: 'text', text: b.text } : null)).filter(Boolean) : null;
+  return { text, reasoning, toolCalls, usage, finish, raw };
 }
 
 /* --- Google Gemini --- */
@@ -823,10 +913,8 @@ async function callGemini(o) {
   const body = { contents: toGemini(o.messages) };
   if (o.system) body.systemInstruction = { parts: [{ text: o.system }] };
   const gc = {}; if (o.temperature != null) gc.temperature = o.temperature; if (o.maxTokens) gc.maxOutputTokens = o.maxTokens;
-  if (Object.keys(gc).length) body.generationConfig = gc;
   if (o.tools?.length) body.tools = [{ functionDeclarations: o.tools.map(t => ({ name: t.name, description: t.description, parameters: Object.keys(t.parameters?.properties || {}).length ? t.parameters : undefined })) }];
-  const res = await fetch(url, { method: 'POST', signal: o.signal, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.apiKey } });
-  if (!res.ok) throw new ApiError(res.status, await res.text().catch(() => ''));
+  const res = await withThink(o, extra => { const g = { ...gc, ...extra }; return fetch(url, { method: 'POST', signal: o.signal, body: JSON.stringify(Object.keys(g).length ? { ...body, generationConfig: g } : body), headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.apiKey } }); });
   let text = '', reasoning = '', usage = null, finish = null; const toolCalls = [];
   await sseRead(res, (ev, d) => {
     let j; try { j = JSON.parse(d); } catch { return; }
@@ -1195,7 +1283,7 @@ function liveBinder(am) {
     const part = UI.msgs && UI.msgs.querySelector(`[data-mid="${am.id}"]`);
     if (!part) return;
     part.querySelector('.txt').innerHTML = md(am.content);
-    if (am.reasoning) { const th = part.querySelector('.think'); th.hidden = false; th.open = true; part.querySelector('.think-body').textContent = am.reasoning; }
+    if (am.reasoning) { const th = part.querySelector('.think'); th.hidden = false; if (!folds.has('d' + am.id)) th.open = thinkOpenNow(am, true); th.querySelector('summary').textContent = am.content ? 'Denkprozess' : 'Denkt nach …'; const tb = part.querySelector('.think-body'); tb.textContent = am.reasoning; if (!am.content) tb.scrollTop = tb.scrollHeight; }
     if (S.stick) UI.msgs.scrollTop = UI.msgs.scrollHeight;
   };
   return { schedule() { if (!raf) raf = requestAnimationFrame(update); }, flush() { if (raf) cancelAnimationFrame(raf); update(); } };
@@ -1210,6 +1298,7 @@ async function runChatInner(chat) {
   const agent = getAgent(chat.agentId), ref = resolveModel(chat), prov = getProv(ref.p);
   const ctrl = new AbortController(); S.running.set(chat.id, ctrl); updateRunUI();
   const tools = agentTools(agent); let system = buildSystem(agent), maxSteps = S.settings.maxSteps || 8;
+  const think = thinkOf(chat); let note = '';
   let finished = false;
   try {
     if (NATIVE) { await NATIVE.X.keep(chat, agent); await saveChat(chat); system += await NATIVE.X.system(agent, chat); maxSteps = NATIVE.X.steps(maxSteps, tools); }
@@ -1219,7 +1308,8 @@ async function runChatInner(chat) {
       chat.messages.push(am); refresh(chat);
       const live = liveBinder(am), t0 = Date.now();
       try {
-        const res = await callModel({ provider: prov, model: ref.m, system, messages: buildHistory(chat, agent), tools, temperature: agent.temperature, maxTokens: agent.maxTokens, signal: ctrl.signal, onText: t => { am.content += t; live.schedule(); }, onReasoning: t => { am.reasoning += t; live.schedule(); } });
+        const res = await callModel({ provider: prov, model: ref.m, system, messages: buildHistory(chat, agent), tools, temperature: agent.temperature, maxTokens: agent.maxTokens, think, signal: ctrl.signal, onNote: t => { note = t; }, onText: t => { am.content += t; live.schedule(); }, onReasoning: t => { am.reasoning += t; live.schedule(); } });
+        if (res.raw) rawBlocks.set(am.id, res.raw);
         am.toolCalls = res.toolCalls || []; am.usage = res.usage; am.finish = res.finish;
       } catch (e) {
         if (ctrl.signal.aborted) am.aborted = true; else { am.error = errText(e); console.error(e); }
@@ -1228,7 +1318,7 @@ async function runChatInner(chat) {
       if (am.aborted && !am.content && !am.reasoning && !am.toolCalls.length) chat.messages.splice(chat.messages.indexOf(am), 1);
       if (am.error || am.aborted) { finished = true; break; }
       if (!am.content && !am.toolCalls.length && !am.reasoning) am.error = 'Leere Antwort vom Modell.';
-      if (!am.toolCalls.length) { finished = true; break; }
+      if (!am.toolCalls.length) { if (think !== 'auto') am.think = think; if (note) am.note = note; finished = true; break; }
       saveChat(chat); refresh(chat);
       for (const tc of am.toolCalls) {
         const tm = { id: uid(), role: 'tool', toolCallId: tc.id, name: tc.name, content: '', status: 'running', ts: Date.now() };
@@ -1242,6 +1332,7 @@ async function runChatInner(chat) {
     }
     if (!finished) chat.messages.push({ id: uid(), role: 'assistant', content: '', error: `Maximale Anzahl Werkzeug-Schritte (${maxSteps}) erreicht. Schreibe „weiter“, um fortzufahren.`, ts: Date.now(), model: ref });
   } finally {
+    for (const m of chat.messages) rawBlocks.delete(m.id);
     for (const m of chat.messages) if (m.role === 'tool' && m.status === 'running') { m.status = 'error'; m.content = 'Abgebrochen'; }
     S.running.delete(chat.id); chat.updatedAt = Date.now();
     await saveChat(chat); updateRunUI(); refresh(chat); renderChatList();
@@ -1424,6 +1515,15 @@ function renderChatList() {
 function pickAgent(chat) {
   const m = openModal({ title: 'Agent wählen', body: h('div', { class: 'mlist' }, S.agents.map(a => h('div', { class: 'mrow' + (a.id === chat.agentId ? ' on' : ''), onclick: async () => { chat.agentId = a.id; await saveChat(chat); m.close(); render(); } }, h('span', null, a.emoji), h('span', null, a.name)))), buttons: [{ label: 'Agenten verwalten', onClick: () => { S.view = 'agents'; render(); } }, { label: 'Schließen' }] });
 }
+function pickThink(chat) {
+  const ref = resolveModel(chat), ks = thinkLevels(ref && getProv(ref.p), ref?.m || ''), cur = thinkOf(chat); let all = false;
+  const m = openModal({ title: 'Wie stark soll das Modell denken?', body: h('div', null,
+    h('div', { class: 'mlist' }, THINK.filter(t => ks.includes(t[0]) || t[0] === cur).map(([k, l, d]) => h('div', { class: 'mrow' + (k === cur ? ' on' : ''), onclick: async () => {
+      chat.think = k; if (all) { S.settings.think = k; saveSettings(); } if (chat.messages.length) await saveChat(chat); m.close(); render();
+    } }, h('span', { style: { flex: 1 } }, h('b', null, l), h('div', { class: 'dim sm' }, d)), k === cur ? ic('check', 16) : null))),
+    h('label', { class: 'row sm', style: { marginTop: '.7rem' } }, h('input', { type: 'checkbox', onchange: e => { all = e.target.checked; } }), 'Auch für neue Chats merken'),
+    h('p', { class: 'dim sm' }, 'Nicht jedes Modell kann jede Stufe. Lehnt es eine ab, nimmt die App die nächstmögliche und zeigt das unter der Antwort an.')) });
+}
 function buildChatMain() {
   const chat = curChat(), agent = getAgent(chat.agentId), model = resolveModel(chat);
   const head = h('div', { class: 'chead' },
@@ -1455,6 +1555,7 @@ function buildComposer(chat) {
     h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
     NATIVE ? h('button', { class: 'ib', title: 'Diktieren', 'aria-label': 'Diktieren', onclick: () => NATIVE.send({ t: 'listen' }) }, ic('mic')) : null,
     NATIVE ? NATIVE.X.chip(chat) : null,
+    h('button', { class: thinkOf(chat) === 'auto' ? 'ib' : 'chip tchip', title: 'Denkstufe', 'aria-label': 'Denkstufe: ' + thinkLabel(thinkOf(chat)), onclick: () => pickThink(chat) }, ic('think'), thinkOf(chat) === 'auto' ? null : thinkLabel(thinkOf(chat))),
     h('span', { class: 'sp' }), UI.sendBtn));
   // Fokus im Textfeld halten, wenn eine Taste der Werkzeugleiste gedrückt wird: sonst verschwindet die Tastatur,
   // das Layout springt und der Tipp auf „Senden“ geht verloren (Handy).
@@ -1507,7 +1608,7 @@ function aiTurn(chat, t, isLast, running) {
   const parts = ams.map(m => aiPart(m, toolMsgs, live && m === last));
   const tokens = ams.reduce((s, m) => s + (m.usage ? (m.usage.in || 0) + (m.usage.out || 0) : 0), 0), cached = ams.reduce((s, m) => s + (m.usage?.cache || 0), 0), hasCache = ams.some(m => m.usage && m.usage.cache != null), inTok = ams.reduce((s, m) => s + (m.usage?.in || 0), 0), ms = ams.reduce((s, m) => s + (m.ms || 0), 0);
   const meta = [ref ? provName(ref.p) : null, last ? fmtTime(last.ts) : null].filter(Boolean).join(' · ');
-  const stat = !live && (tokens || ms) ? [tokens ? tokens + ' Tokens' : null, hasCache && inTok ? Math.min(100, Math.round(cached / inTok * 100)) + ' % Cache' : null, ms ? (ms / 1000).toFixed(1) + ' s' : null].filter(Boolean).join(' · ') : '';
+  const stat = !live && (tokens || ms) ? [tokens ? tokens + ' Tokens' : null, hasCache && inTok ? Math.min(100, Math.round(cached / inTok * 100)) + ' % Cache' : null, ms ? (ms / 1000).toFixed(1) + ' s' : null, last?.think ? 'Denken: ' + thinkLabel(last.think) : null].filter(Boolean).join(' · ') : '';
   const acts = live ? null : h('div', { class: 'acts' },
     actBtn('copy', 'Kopieren', () => copyText(ams.map(m => m.content).filter(Boolean).join('\n\n'))),
     NATIVE ? actBtn('speak', 'Vorlesen', () => readAloud(ams.map(m => m.content).filter(Boolean).join('\n\n'))) : null,
@@ -1515,19 +1616,23 @@ function aiTurn(chat, t, isLast, running) {
     actBtn('trash', 'Löschen', () => deleteMsgs(chat, t.msgs.map(m => m.id))));
   return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, NATIVE ? NATIVE.X.files(chat, t.msgs) : null, acts, stat ? h('div', { class: 'stat' }, stat) : null));
 }
+// Auf- und Zuklappen: Was du selbst antippst, bleibt so, auch wenn die Antwort weiterläuft oder neu gezeichnet wird
+const folds = new Map();
+const foldable = (id, el, open) => { el.open = folds.has(id) ? folds.get(id) : !!open; el.querySelector('summary').addEventListener('click', () => folds.set(id, !el.open)); return el; };
+const thinkOpenNow = (m, live) => { const v = S.settings.thinkOpen; return v === true || (v !== 'zu' && live && !m.content); };
 function aiPart(m, toolMsgs, live) {
-  const th = h('details', { class: 'think', open: S.settings.thinkOpen || live ? true : null }, h('summary', null, 'Denkprozess'), h('div', { class: 'think-body' }, m.reasoning || ''));
-  th.hidden = !m.reasoning;
+  const th = h('details', { class: 'think' }, h('summary', null, live && !m.content ? 'Denkt nach …' : 'Denkprozess'), h('div', { class: 'think-body' }, m.reasoning || ''));
+  foldable('d' + m.id, th, thinkOpenNow(m, live)); th.hidden = !m.reasoning;
   return h('div', { class: 'part' + (live ? ' live' : ''), 'data-mid': m.id }, th, h('div', { class: 'txt', html: md(m.content) }),
     (m.toolCalls || []).map(tc => toolCard(tc, toolMsgs[tc.id])),
-    m.error ? h('div', { class: 'err' }, m.error) : null, m.aborted ? h('div', { class: 'note' }, '⏹ Abgebrochen') : null);
+    m.note ? h('div', { class: 'note' }, m.note) : null, m.error ? h('div', { class: 'err' }, m.error) : null, m.aborted ? h('div', { class: 'note' }, '⏹ Abgebrochen') : null);
 }
 function toolCard(tc, tm) {
   const def = TOOLS[tc.name], st = tm ? tm.status : 'running';
-  return h('details', { class: 'tool' },
+  return foldable('w' + tc.id, h('details', { class: 'tool' },
     h('summary', null, st === 'running' ? h('span', { class: 'spin' }) : ic(st === 'error' ? 'x' : 'tool', 15), h('b', null, def ? def.label : tc.name), h('span', { class: 'dim sm' }, tm?.stand && st === 'running' ? tm.stand : toolBrief(tc.args)), tm && tm.ms ? h('span', { class: 'dim sm' }, (tm.ms / 1000).toFixed(1) + ' s') : null),
     h('div', { class: 'tbody' }, h('div', { class: 'lbl' }, 'Eingabe'), argView(tc.args),
-      tm && tm.content ? [h('div', { class: 'lbl' }, 'Ergebnis'), h('pre', { class: 'pre' }, tm.content)] : null));
+      tm && tm.content ? [h('div', { class: 'lbl' }, 'Ergebnis'), h('pre', { class: 'pre' }, tm.content)] : null)));
 }
 
 /* ===== Vergleich ===== */
@@ -1743,7 +1848,8 @@ function settingsChat() {
     srow('Max. Werkzeug-Schritte pro Antwort', h('input', { class: 'inp', type: 'number', min: 1, max: 25, value: st.maxSteps, style: { width: '6rem' }, oninput: e => { st.maxSteps = Math.max(1, Math.min(25, +e.target.value || 8)); save(); } }), 'Schutz vor Endlosschleifen der Agenten.'),
     srow('Datum im Systemprompt', sw(st.dateInPrompt, v => { st.dateInPrompt = v; save(); }), 'Das Modell kennt dann das heutige Datum.'),
     srow('Claude: Prompt-Caching', sw(st.claudeCache !== false, v => { st.claudeCache = v; save(); }), 'Spart bei langen Chats und PDFs Kosten: Systemprompt, Werkzeuge und Verlauf werden bei Anthropic zwischengespeichert (gilt ca. 5 Minuten). Andere Anbieter cachen automatisch.'),
-    srow('Denkprozess immer aufgeklappt', sw(st.thinkOpen, v => { st.thinkOpen = v; save(); }), 'Für Modelle, die ihre Überlegungen mitsenden (z. B. deepseek-reasoner).'));
+    srow('Denkprozess', select([['live', 'Offen, solange es denkt'], ['zu', 'Immer zugeklappt'], ['auf', 'Immer offen']], st.thinkOpen === true ? 'auf' : st.thinkOpen === 'zu' ? 'zu' : 'live', v => { st.thinkOpen = v === 'auf' ? true : v === 'zu' ? 'zu' : false; folds.clear(); save(); }), 'Antippen klappt ihn jederzeit auf oder zu.'),
+    srow('Denkstufe für neue Chats', select(THINK.map(t => [t[0], t[1]]), st.think || 'auto', v => { st.think = v; save(); }), 'Im Chat über die Glühlampe neben dem Eingabefeld änderbar.'));
 }
 function settingsTools() {
   const st = S.settings, save = () => dSaveSettings();
