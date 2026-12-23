@@ -62,7 +62,12 @@ const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
     ok('Backup aus der Web-App', r.nv === 'nv-geheim' && r.nano === 'nano-geheim' && r.tv === 'tv-neu' && r.fs === 21 && r.chat && !r.raw, r); ok('Worker wird nicht mehr benutzt', r.adr === 'https://integrate.api.nvidia.com/v1', r.adr); });
   start(); await wait(2500); const shot = n => sh(`adb exec-out screencap -p > android/out/shot-${n}.png`);
   await ev("S.view='chat';render()"); await wait(800); shot('1chat'); await ev("S.view='settings';S.tab='providers';S.provSel='nvidia';render()"); await wait(800); shot('2anbieter'); await ev("S.tab='appearance';S.settings.theme='dark';applyAppearance();render()"); await wait(800); shot('3dunkel');
-  await ev("S.view='chat';render();UI.ta.focus()"); sh('adb shell settings put secure show_ime_with_hard_keyboard 1'); const y = await ev("const b=UI.ta.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2].map(v=>Math.round(v*devicePixelRatio))"); sh(`adb shell input tap ${y[0]} ${y[1] + 128}`); await wait(4000); shot('4tastatur'); { const r = await ev('return [innerHeight,Math.round(UI.ta.getBoundingClientRect().bottom)]'); ok('Eingabe ueber der Tastatur', r[0] < 650 && r[1] < r[0], r); }
+  sh('adb shell settings put secure show_ime_with_hard_keyboard 1');
+  await ev("S.view='chat';S.draft='';render()"); await wait(1500);
+  const y = await ev("const b=UI.ta.getBoundingClientRect();return [b.x+60,b.y+b.height/2,devicePixelRatio,screen.height,innerHeight]");
+  const top = +(sh("adb shell dumpsys window | grep -oE 'statusBars.*frame=\\[0,0\\]\\[[0-9]+,[0-9]+' | head -1 | grep -oE '[0-9]+$'") || 128);
+  sh(`adb shell input tap ${Math.round(y[0] * y[2])} ${Math.round(y[1] * y[2]) + top}`); await wait(5000); shot('4tastatur');
+  { const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName]"); const im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1"); ok('Eingabe ueber der Tastatur', r[0] < y[4] - 150 && r[1] <= r[0], { r, im, top, y }); }
   console.log(sh(`adb logcat -d | grep -E 'FATAL|KIStudio|E AndroidRuntime' | cut -c1-220 | tail -15 | sed 's/^/TEST-LOG /'`));
   console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0);
 })().catch(e => { console.log('TEST FEHLER Abbruch', e.message, sh(`adb logcat -d | grep -E 'FATAL|KIStudio|E AndroidRuntime|Exception' | cut -c1-250 | tail -20`)); process.exit(0); });
