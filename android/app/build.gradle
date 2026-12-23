@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+def build = (System.getenv('BUILD_NO') ?: '1').toInteger()
+
+// Die Oberfläche kommt unverändert aus dem Hauptordner: eine index.html für Web-App und Android-App
+def web = tasks.register('webAssets', Copy) {
+    filteringCharset = 'UTF-8'
+    filesMatching('index.html') { filter { it.replace('<!-- ANDROID -->', '<script src="android.js"></script>') } }
+    from('../..') { include 'index.html', 'icon-192.png', 'lib/**' }
+    from('../android.js')
+    into 'src/main/assets'
+}
+tasks.named('preBuild') { dependsOn web }
+
+android {
+    namespace 'de.lukaschewitsch.kistudio'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig { applicationId 'de.lukaschewitsch.kistudio'; minSdk 26; targetSdk 35; versionCode build; versionName "2.0.$build"
+        buildConfigField 'boolean', 'PRUEFUNG', 'false' }
+    buildTypes {
+        // Unsigniert: Der Schlüssel liegt absichtlich nicht im öffentlichen Repository
+        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') }
+        // Gleicher Bau, nur mit offener Prüfschnittstelle für den automatischen Test im Emulator
+        pruefung { initWith release; matchingFallbacks = ['release']; signingConfig signingConfigs.debug; buildConfigField 'boolean', 'PRUEFUNG', 'true' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false; abortOnError false }
+    androidResources { localeFilters += ['de'] }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.15.0'
+}

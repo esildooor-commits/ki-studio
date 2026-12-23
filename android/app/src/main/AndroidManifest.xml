@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <queries>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+        <intent><action android:name="android.media.action.IMAGE_CAPTURE"/></intent>
+    </queries>
+    <!-- Klartext-http lässt Net.java nur für Geräte im eigenen Netz zu (z. B. Ollama auf dem PC) -->
+    <application android:label="KI-Studio" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
+        android:usesCleartextTraffic="true" android:allowBackup="false" android:dataExtractionRules="@xml/keine_sicherung">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter android:label="KI-Studio">
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/*"/><data android:mimeType="image/*"/><data android:mimeType="application/pdf"/><data android:mimeType="application/json"/>
+            </intent-filter>
+            <intent-filter android:label="KI-Studio">
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/><data android:mimeType="application/pdf"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".BusyService" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fotos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/fotos"/>
+        </provider>
+    </application>
+</manifest>

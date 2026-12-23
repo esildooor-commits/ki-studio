@@ -263,10 +263,13 @@ input[type=color]{width:2rem;height:2rem;padding:0;border:0;background:none;bord
 </head>
 <body>
 <div id="app"></div>
+<!-- ANDROID -->
 <script>
 'use strict';
 /* ===== Mein KI-Studio – privater KI-Client (eine Datei, alles lokal) ===== */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+// Nur in der Android-App gesetzt (android.js): direkte Verbindungen ohne CORS, verschlüsselte Schlüssel, Dateien, Sprache
+const NATIVE = window.NATIVE || null;
 const $ = (s, r = document) => r.querySelector(s);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -317,6 +320,8 @@ const ICONS = {
   check: '<path d="M20 6L9 17l-5-5"/>',
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
+  speak: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -325,7 +330,7 @@ const ic = (n, s) => h('span', { class: 'ic', html: icon(n, s) });
 /* ===== Voreinstellungen ===== */
 const PRESET_PROVIDERS = [
   { id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o'] },
-  { id: 'anthropic', name: 'Anthropic (Claude)', type: 'anthropic', baseUrl: 'https://api.anthropic.com', models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'] },
+  { id: 'anthropic', name: 'Anthropic (Claude)', type: 'anthropic', baseUrl: 'https://api.anthropic.com', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'] },
   { id: 'gemini', name: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
   { id: 'deepseek', name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', models: ['deepseek-chat', 'deepseek-reasoner'] },
   { id: 'openrouter', name: 'OpenRouter', type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'] },
@@ -390,8 +395,19 @@ const S = {
   compare: { models: [], prompt: '', system: '', results: [], ctrl: null },
 };
 const UI = {};
-const saveSettings = () => DB.put('kv', S.settings, 'settings');
-const saveProviders = () => DB.put('kv', S.providers, 'providers');
+// Android: Schlüssel liegen verschlüsselt im Tresor, die Datenbank bekommt nur leere Felder
+const saveKeys = () => NATIVE.saveKeys({ prov: Object.fromEntries(S.providers.filter(p => p.apiKey).map(p => [p.id, p.apiKey])), tavily: S.settings.search.tavilyKey, jina: S.settings.search.jinaKey });
+async function saveSettings() {
+  if (!NATIVE) return DB.put('kv', S.settings, 'settings');
+  try { await saveKeys(); } catch (e) { toast(e.message); }
+  const c = structuredClone(S.settings); c.search.tavilyKey = c.search.jinaKey = '';
+  return DB.put('kv', c, 'settings');
+}
+async function saveProviders() {
+  if (!NATIVE) return DB.put('kv', S.providers, 'providers');
+  try { await saveKeys(); } catch (e) { toast(e.message); }
+  return DB.put('kv', S.providers.map(p => ({ ...p, apiKey: '' })), 'providers');
+}
 const saveAgents = () => DB.put('kv', S.agents, 'agents');
 const saveChat = c => (c.messages.length ? DB.put('chats', c) : DB.del('chats', c.id));
 const dSaveProviders = debounce(saveProviders, 400);
@@ -412,6 +428,12 @@ async function loadAll() {
     if (!provs.find(x => x.id === pr.id || x.baseUrl === pr.baseUrl)) provs.push({ id: pr.id, name: pr.name, type: pr.type, baseUrl: pr.baseUrl, apiKey: '', enabled: false, models: pr.models.map(id => ({ id })), builtin: true, noKey: !!pr.noKey });
   }
   S.providers = provs;
+  if (NATIVE) {
+    const l = await NATIVE.load(); let k = {}; try { k = JSON.parse(l.v || '{}'); } catch { /* leer */ }
+    for (const p of provs) p.apiKey = k.prov?.[p.id] || '';
+    S.settings.search.tavilyKey = k.tavily || ''; S.settings.search.jinaKey = k.jina || '';
+    if (l.bad) setTimeout(() => toast('Die gespeicherten Schlüssel sind nicht lesbar. Bitte neu eintragen.'), 800);
+  }
   let ags = await DB.get('kv', 'agents');
   if (!ags || !ags.length) ags = structuredClone(PRESET_AGENTS);
   S.agents = ags;
@@ -448,6 +470,7 @@ function applyAppearance() {
   root.style.setProperty('--content-w', { narrow: '640px', normal: '820px', wide: '1040px', full: '100%' }[st.contentWidth] || '820px');
   const m = document.querySelector('meta[name=theme-color]');
   if (m) m.content = theme === 'dark' ? '#1b1c1e' : '#ffffff';
+  NATIVE?.send({ t: 'theme', bg: theme === 'dark' ? '#1b1c1e' : '#ffffff', dark: theme === 'dark' });
 }
 
 /* ===== Markdown (eigener, kleiner Renderer) ===== */
@@ -540,10 +563,12 @@ function md(src) {
 function fmtTime(ts) { const d = new Date(ts), n = new Date(); const t = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === n.toDateString() ? t : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' ' + t; }
 function fmtDate(ts) { const d = new Date(ts), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }); }
 function download(name, text, type = 'application/json') {
+  if (NATIVE) return NATIVE.send({ t: 'save', name, mime: type, v: text });
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 async function copyText(t) {
+  if (NATIVE) { NATIVE.send({ t: 'copy', v: t }); return toast('Kopiert'); }
   try { await navigator.clipboard.writeText(t); }
   catch { const ta = h('textarea', { value: t, style: { position: 'fixed', opacity: 0 } }); document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
   toast('Kopiert');
@@ -568,13 +593,14 @@ class ApiError extends Error {
 function errText(e) {
   if (e instanceof ApiError) return e.message;
   if (e && e.name === 'AbortError') return 'Abgebrochen';
+  if (e instanceof TypeError && NATIVE) return 'Verbindung fehlgeschlagen: ' + e.message + '.';
   if (e instanceof TypeError) return 'Verbindung fehlgeschlagen: Netzwerk, falsche API-Adresse oder der Anbieter erlaubt keine Browser-Anfragen (CORS). (' + e.message + ')';
   return String((e && e.message) || e);
 }
 const safeJSON = s => { try { return s ? JSON.parse(s) : {}; } catch { return { _raw: s }; } };
 const hostOf = u => { try { return new URL(u).hostname; } catch { return ''; } };
 const proxyKeyOf = p => PROXY_HOSTS[hostOf(p.baseUrl)] || null;
-const canProxy = p => !!(proxyKeyOf(p) && (S.settings.workerUrl || '').trim());
+const canProxy = p => !NATIVE && !!(proxyKeyOf(p) && (S.settings.workerUrl || '').trim());
 // Tatsächlich genutzte Adresse: direkt oder über den eigenen Worker
 function baseOf(p) {
   if (p.proxy && canProxy(p)) {
@@ -957,10 +983,12 @@ const TOOLS = {
       if (!/^https?:\/\//i.test(url || '')) throw new Error('Ungültige URL');
       let txt = null, lastErr;
       try {
-        const r = await fetch(url, { signal: timeoutSignal(15000, ctx.signal) });
-        if (r.ok) { const body = await r.text(); txt = /html/.test(r.headers.get('content-type') || '') ? htmlToText(body) : body; } else lastErr = new Error('HTTP ' + r.status);
+        const r = await fetch(url, { signal: timeoutSignal(NATIVE ? 30000 : 15000, ctx.signal), kiWeb: true });
+        if (r.ok && /application\/pdf/.test(r.headers.get('content-type') || '')) txt = await pdfToText(await r.arrayBuffer());
+        else if (r.ok) { const body = await r.text(); txt = /html/.test(r.headers.get('content-type') || '') ? htmlToText(body) : body; } else lastErr = new Error('HTTP ' + r.status);
       } catch (e) { lastErr = e; }
       if (txt == null) {
+        if (NATIVE && /eigenen Netz/.test(lastErr?.message || '')) throw lastErr;
         const px = (S.settings.proxy || '').trim();
         if (!px) throw lastErr || new Error('Abruf nicht möglich (kein Proxy eingestellt)');
         const r = await fetch(px.replace('{url}', url), { signal: timeoutSignal(25000, ctx.signal) });
@@ -1161,7 +1189,12 @@ function liveBinder(am) {
   return { schedule() { if (!raf) raf = requestAnimationFrame(update); }, flush() { if (raf) cancelAnimationFrame(raf); update(); } };
 }
 const refresh = chat => { if (S.view === 'chat' && S.chatId === chat.id) renderMessages(); };
+let busyN = 0; const busy = d => { busyN = Math.max(0, busyN + d); NATIVE?.send({ t: 'busy', n: busyN }); };
 async function runChat(chat) {
+  busy(1);
+  try { await runChatInner(chat); } finally { busy(-1); NATIVE?.send({ t: 'done', v: 'Antwort ist fertig' }); }
+}
+async function runChatInner(chat) {
   const agent = getAgent(chat.agentId), ref = resolveModel(chat), prov = getProv(ref.p);
   const ctrl = new AbortController(); S.running.set(chat.id, ctrl); updateRunUI();
   const tools = agentTools(agent), system = buildSystem(agent), maxSteps = S.settings.maxSteps || 8;
@@ -1402,6 +1435,7 @@ function buildComposer(chat) {
   const box = h('div', { class: 'cbox' }, UI.pend, ta, h('div', { class: 'ctools' },
     h('button', { class: 'ib', title: 'Datei oder Bild anhängen', onclick: () => file.click() }, ic('clip')), file,
     h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
+    NATIVE ? h('button', { class: 'ib', title: 'Diktieren', 'aria-label': 'Diktieren', onclick: () => NATIVE.send({ t: 'listen' }) }, ic('mic')) : null,
     h('span', { class: 'sp' }), UI.sendBtn));
   // Fokus im Textfeld halten, wenn eine Taste der Werkzeugleiste gedrückt wird: sonst verschwindet die Tastatur,
   // das Layout springt und der Tipp auf „Senden“ geht verloren (Handy).
@@ -1416,6 +1450,13 @@ function emptyState() {
     anyProv ? null : h('div', { class: 'banner' }, h('p', null, 'Noch kein Anbieter aktiv. Trage einen API-Schlüssel ein, dann kann es losgehen.'), h('button', { class: 'btn primary', onclick: () => { S.view = 'settings'; S.tab = 'providers'; render(); } }, 'Anbieter einrichten')));
 }
 const actBtn = (i, t, fn) => h('button', { class: 'ib sm', title: t, 'aria-label': t, onclick: fn }, ic(i, 16));
+// Vorlesen (Android): Formatierung entfernen, Codeblöcke auslassen; nochmal tippen stoppt
+let reading = false;
+function readAloud(t) {
+  if (reading) { reading = false; return NATIVE.send({ t: 'hush' }); }
+  reading = true;
+  NATIVE.send({ t: 'speak', v: t.replace(/```[\s\S]*?(```|$)/g, ' Codebeispiel. ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'Link').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>~|]/g, ' ').replace(/[ \t]+/g, ' ').trim() || 'Kein Text.' });
+}
 function groupTurns(msgs) {
   const turns = []; let cur = null;
   for (const m of msgs) {
@@ -1450,6 +1491,7 @@ function aiTurn(chat, t, isLast, running) {
   const stat = !live && (tokens || ms) ? [tokens ? tokens + ' Tokens' : null, hasCache && inTok ? Math.min(100, Math.round(cached / inTok * 100)) + ' % Cache' : null, ms ? (ms / 1000).toFixed(1) + ' s' : null].filter(Boolean).join(' · ') : '';
   const acts = live ? null : h('div', { class: 'acts' },
     actBtn('copy', 'Kopieren', () => copyText(ams.map(m => m.content).filter(Boolean).join('\n\n'))),
+    NATIVE ? actBtn('speak', 'Vorlesen', () => readAloud(ams.map(m => m.content).filter(Boolean).join('\n\n'))) : null,
     isLast ? actBtn('refresh', 'Neu generieren', () => regenerate(chat)) : null,
     actBtn('trash', 'Löschen', () => deleteMsgs(chat, t.msgs.map(m => m.id))));
   return h('div', { class: 'turn ai' }, h('div', { class: 'av' }, agent.emoji), h('div', { class: 'tb' }, h('div', { class: 'tn' }, h('b', null, ref ? ref.m : agent.name), h('span', null, meta)), parts, acts, stat ? h('div', { class: 'stat' }, stat) : null));
@@ -1501,7 +1543,7 @@ function drawCompare() {
 async function runCompare() {
   const C = S.compare; if (!C.models.length) return toast('Bitte zuerst Modelle wählen.'); if (!C.prompt.trim()) return toast('Bitte einen Prompt eingeben.');
   const ctrl = new AbortController(); C.ctrl = ctrl;
-  C.results = C.models.map(ref => ({ ref, text: '', reasoning: '', status: 'run', t0: Date.now(), ms: 0 })); drawCompare();
+  C.results = C.models.map(ref => ({ ref, text: '', reasoning: '', status: 'run', t0: Date.now(), ms: 0 })); drawCompare(); busy(1);
   let raf = 0; const upd = () => { raf = 0; C.results.forEach((r, i) => { const el = UI.cmpGrid?.querySelector(`[data-cmp="${i}"]`); if (el) el.innerHTML = md(r.text); }); };
   const sched = () => { if (!raf) raf = requestAnimationFrame(upd); };
   await Promise.all(C.results.map(async r => {
@@ -1513,7 +1555,7 @@ async function runCompare() {
     } catch (e) { r.status = 'done'; if (!ctrl.signal.aborted) r.error = errText(e); }
     r.ms = Date.now() - r.t0;
   }));
-  C.ctrl = null; drawCompare();
+  C.ctrl = null; drawCompare(); busy(-1); NATIVE?.send({ t: 'done', v: 'Vergleich ist fertig' });
 }
 function stopCompare() { S.compare.ctrl?.abort(); }
 async function cmpToChat(r) {
@@ -1605,6 +1647,7 @@ function settingsProviders() {
       h('div', { class: 'field' }, h('label', null, 'API-Schlüssel'), h('div', { class: 'row' }, key, h('button', { class: 'btn', onclick: e => { key.type = key.type === 'password' ? 'text' : 'password'; e.currentTarget.innerHTML = icon('eye', 16); } }, ic('eye', 16)))),
       h('div', { class: 'field' }, h('label', null, 'API-Adresse'), h('input', { class: 'inp', value: p.baseUrl, oninput: e => { p.baseUrl = e.target.value.trim(); dSaveProviders(); } }), h('div', { class: 'dim sm', style: { marginTop: '.3rem' } }, 'Ende mit # = Adresse genau so verwenden. Anfragen gehen direkt von deinem Gerät an den Anbieter.')),
       !p.builtin || p.noKey ? h('div', { class: 'srow' }, h('div', { class: 'sl-l' }, 'Ohne API-Schlüssel nutzbar'), h('div', { class: 'sl-c' }, sw(!!p.noKey, v => { p.noKey = v; saveProviders(); }))) : null,
+      NATIVE && p.noKey ? h('p', { class: 'dim sm' }, '„localhost“ ist hier das Handy selbst. Läuft das Programm auf dem PC im selben WLAN, trage dessen Adresse ein, z. B. http://192.168.178.20:11434/v1. Ollama muss dafür mit OLLAMA_HOST=0.0.0.0 gestartet sein.') : null,
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: async e => { const b = e.currentTarget; b.disabled = true; status.className = 'status'; status.textContent = 'Prüfe …'; const r = await testProvider(p); b.disabled = false; status.className = 'status ' + (r.ok ? 'ok' : 'bad'); status.textContent = r.msg; } }, 'Verbindung prüfen'),
         h('button', { class: 'btn', onclick: () => loadModelsDialog(p, drawDetail) }, 'Modelle laden')),
@@ -1616,7 +1659,7 @@ function settingsProviders() {
   drawList(); drawDetail(); wrap.append(listEl, detail); return wrap;
 }
 function workerBlock(p, redraw) {
-  const key = proxyKeyOf(p); if (!key) return null;
+  const key = proxyKeyOf(p); if (!key || NATIVE) return null;
   const st = S.settings, eff = baseOf(p);
   const url = h('input', { class: 'inp', placeholder: 'https://dein-worker.deinkonto.workers.dev', value: st.workerUrl, oninput: e => { st.workerUrl = e.target.value.trim(); dSaveSettings(); } });
   url.addEventListener('change', redraw);
@@ -1708,10 +1751,10 @@ function settingsData() {
   const usage = h('span', { class: 'dim sm' }); navigator.storage?.estimate?.().then(e => { usage.textContent = `Belegt: ${(e.usage / 1048576).toFixed(1)} MB von ca. ${(e.quota / 1073741824).toFixed(1)} GB`; });
   return h('div', null,
     srow('Backup exportieren', h('div', null, h('label', { class: 'row sm dim', style: { marginBottom: '.4rem' } }, h('input', { type: 'checkbox', onchange: e => { withKeys = e.target.checked; } }), 'API-Schlüssel mitexportieren'), h('button', { class: 'btn', onclick: () => exportAll(withKeys) }, 'Backup speichern (.json)')), 'Chats, Agenten, Anbieter, Einstellungen, Notizen.'),
-    srow('Backup importieren', h('div', null, h('button', { class: 'btn', onclick: () => imp.click() }, 'Datei wählen'), imp), 'Fügt zusammen; vorhandene Einträge mit gleicher ID werden überschrieben.'),
-    srow('Speicher', h('div', null, usage, h('br'), h('button', { class: 'btn sm', onclick: async () => toast((await navigator.storage?.persist?.()) ? 'Dauerhafter Speicher aktiv' : 'Vom Browser nicht gewährt') }, 'Dauerhaften Speicher anfragen')), 'Verhindert, dass der Browser Daten bei Platzmangel löscht.'),
+    srow('Backup importieren', h('div', null, h('button', { class: 'btn', onclick: () => imp.click() }, 'Datei wählen'), imp), 'Fügt zusammen; vorhandene Einträge mit gleicher ID werden überschrieben.' + (NATIVE ? ' So holst du auch alles aus der Web-App: dort „Backup speichern“ mit Schlüsseln, hier die Datei wählen und sie danach löschen.' : '')),
+    NATIVE ? srow('Speicher', usage) : srow('Speicher', h('div', null, usage, h('br'), h('button', { class: 'btn sm', onclick: async () => toast((await navigator.storage?.persist?.()) ? 'Dauerhafter Speicher aktiv' : 'Vom Browser nicht gewährt') }, 'Dauerhaften Speicher anfragen')), 'Verhindert, dass der Browser Daten bei Platzmangel löscht.'),
     srow('Alle Chats löschen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Alle Chats löschen?', 'Das kann nicht rückgängig gemacht werden.', 'Löschen')) { S.running.forEach(c => c.abort()); await DB.clear('chats'); S.chats = []; S.chatId = null; newChat(); S.view = 'settings'; render(); } } }, 'Chats löschen')),
-    srow('Alles zurücksetzen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Wirklich alles löschen?', 'Chats, Schlüssel, Agenten, Notizen und Einstellungen werden entfernt.', 'Alles löschen')) { for (const s of ['kv', 'chats', 'notes']) await DB.clear(s); location.reload(); } } }, 'Alles löschen')));
+    srow('Alles zurücksetzen', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Wirklich alles löschen?', 'Chats, Schlüssel, Agenten, Notizen und Einstellungen werden entfernt.', 'Alles löschen')) { for (const s of ['kv', 'chats', 'notes']) await DB.clear(s); if (NATIVE) await NATIVE.saveKeys({}); location.reload(); } } }, 'Alles löschen')));
 }
 async function exportAll(withKeys) {
   const settings = structuredClone(S.settings); if (!withKeys) { settings.search.tavilyKey = ''; settings.search.jinaKey = ''; }
@@ -1722,8 +1765,13 @@ async function importAll(file) {
   try {
     const d = JSON.parse(await file.text()); if (d.app !== 'ki-studio') throw new Error('Keine KI-Studio-Sicherung.');
     if (!(await confirmDialog('Backup importieren?', 'Vorhandene Einträge mit gleicher ID werden überschrieben.', 'Importieren'))) return;
-    if (d.settings) await DB.put('kv', deepMerge(structuredClone(S.settings), d.settings), 'settings');
-    if (d.providers) { const cur = S.providers; for (const p of d.providers) { const ex = cur.find(x => x.id === p.id); if (ex) Object.assign(ex, p, { apiKey: p.apiKey || ex.apiKey }); else cur.push(p); } await DB.put('kv', cur, 'providers'); }
+    if (d.settings) {
+      // Ein Backup ohne Schlüssel darf vorhandene Schlüssel nicht leeren
+      const old = S.settings.search; S.settings = deepMerge(structuredClone(S.settings), d.settings);
+      for (const k of ['tavilyKey', 'jinaKey']) if (!S.settings.search[k]) S.settings.search[k] = old[k];
+      await saveSettings();
+    }
+    if (d.providers) { const cur = S.providers; for (const p of d.providers) { const ex = cur.find(x => x.id === p.id); if (ex) Object.assign(ex, p, { apiKey: p.apiKey || ex.apiKey }); else cur.push(p); } await saveProviders(); }
     if (d.agents) await DB.put('kv', d.agents, 'agents');
     for (const c of d.chats || []) await DB.put('chats', c);
     for (const n of d.notes || []) await DB.put('notes', n);
@@ -1732,10 +1780,36 @@ async function importAll(file) {
 }
 function settingsAbout() {
   const standalone = matchMedia('(display-mode: standalone)').matches;
+  if (NATIVE) return h('div', null, h('h3', null, 'KI-Studio ' + NATIVE.version),
+    h('p', { class: 'dim' }, 'Android-App. Anfragen gehen direkt von deinem Handy an den jeweiligen Anbieter, ohne Umweg und ohne eigenen Server.'),
+    h('p', { class: 'dim sm' }, 'API-Schlüssel sind mit dem Android-Keystore verschlüsselt. Chats und Notizen liegen im geschützten Speicher der App. Beim Löschen der App ist beides weg, speichere deshalb ab und zu ein Backup.'));
   return h('div', null, h('h3', null, 'Mein KI-Studio ' + VERSION),
     h('p', { class: 'dim' }, 'Privater KI-Client im Browser: mehrere Anbieter, Chat mit Verlauf, Agenten mit Werkzeugen und Modellvergleich. Es gibt keinen eigenen Server – Chats und Schlüssel liegen nur auf diesem Gerät, Anfragen gehen direkt an den jeweiligen Anbieter.'),
     h('div', { class: 'srow' }, h('div', { class: 'sl-l' }, 'App installieren', h('div', { class: 'dim sm' }, standalone ? 'Läuft bereits als installierte App.' : 'Funktioniert, wenn die Seite über https (z. B. GitHub Pages) geöffnet ist. Sonst im Chrome-Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm“.')), h('div', { class: 'sl-c' }, S.installEvt ? h('button', { class: 'btn primary', onclick: async () => { S.installEvt.prompt(); await S.installEvt.userChoice; S.installEvt = null; render(); } }, 'Installieren') : null)),
     h('p', { class: 'dim sm' }, 'Sicherheitshinweis: API-Schlüssel liegen unverschlüsselt im Browser-Speicher dieses Geräts. Nutze die Seite nur auf eigenen Geräten und gib keine Schlüssel mit hohem Limit ein.'));
+}
+
+/* ===== Android ===== */
+function startNative() {
+  const insert = t => {
+    if (S.view !== 'chat') { S.view = 'chat'; render(); }
+    S.draft = (S.draft.trim() ? S.draft.trimEnd() + ' ' : '') + t; UI.ta.value = S.draft; autosize(UI.ta);
+  };
+  NATIVE.on.heard = m => insert(m.v);
+  NATIVE.on.silent = () => { reading = false; };
+  // Aus anderen Apps geteilt: landet in einem neuen Chat, gesendet wird erst von Hand
+  NATIVE.on.share = async m => {
+    newChat(); if (m.text) insert(m.text);
+    if (m.files?.length) await addFiles(m.files.map(f => new File([NATIVE.bytes(f.d)], f.name, { type: f.mime })));
+  };
+  window.KIBack = () => {
+    const m = [...document.querySelectorAll('.mback')].pop();
+    if (m) { m.querySelector('.mh .ib').click(); return true; }
+    if (S.panelOpen) { S.panelOpen = false; render(); return true; }
+    if (S.view !== 'chat') { S.view = 'chat'; render(); return true; }
+    return false;
+  };
+  NATIVE.send({ t: 'ready' });
 }
 
 /* ===== Start ===== */
@@ -1755,6 +1829,7 @@ async function init() {
   const first = S.chats.find(c => c.messages.length);
   if (first) S.chatId = first.id;
   render();
+  if (NATIVE) return startNative();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
