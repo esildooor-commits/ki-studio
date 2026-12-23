@@ -21,7 +21,9 @@ const part = async (n, f) => { for (let k = 0; k < 2; k++) try { return await f(
   if (k) return ok(n, false, String(e.message)); try { ws.close(); } catch { /* zu */ } start(); await connect(); await wait(3000); } };
 const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
 (async () => {
-  start(); await connect(); await wait(2500);
+  const lage = () => console.log(sh(`adb logcat -d -b events,system,main,crash | grep -E '${P}|am_anr|am_wtf|watchdog|Watchdog|KIStudio|FATAL|gms.persistent.*(died|kill)|am_(kill|proc_died).*(gms|webview)' | grep -vE 'SplashScreenException|PeoplePU' | tail -45 | cut -c1-300 | sed 's/^/TEST-LAGE /'`) + '\n' + sh("adb shell 'uptime; dumpsys window | grep -E \"mCurrentFocus|mFocusedApp\"; pidof " + P + "' | sed 's/^/TEST-LAGE /'"));
+  for (let k = 1; ; k++) try { start(); await connect(); await wait(2500); await ev('return 1', 20000); break; }
+    catch (e) { console.log('TEST Hinweis Start Versuch', k, e.message.slice(0, 100)); sh(`adb exec-out screencap -p > android/out/shot-0start${k}.png`); lage(); if (k === 3) throw e; try { ws.close(); } catch { /* zu */ } sh('adb shell am force-stop ' + P); await wait(3000); }
   ok('Start', await ev("return !!NATIVE&&S.providers.length>10&&!!document.querySelector('.composer')"), await ev('return NATIVE.version'));
   await part('Anbieter', async () => {
     await ev("S.providers.push({id:'mock',name:'Testserver',type:'openai',baseUrl:'http://10.0.2.2:8099/v1',apiKey:'geheim-123',enabled:true,models:[{id:'test-a'}]});S.settings.search.tavilyKey='tv-geheim';await saveProviders();await saveSettings();S.settings.defaultModel={p:'mock',m:'test-a'};await saveSettings();render()");
