@@ -259,6 +259,8 @@ Helfer: "import helfer"
       const st = S.settings; st.funktionen = { ...Object.fromEntries(FN.map(f => [f[0], true])), ...(st.funktionen || {}) };
       S.projects = (await DB.get('kv', 'projects')) || [];
       if (!st.officeAgent) { if (!S.agents.some(a => a.id === 'office')) { S.agents.splice(1, 0, structuredClone(OFFICE_AGENT)); await saveAgents(); } st.officeAgent = 1; await saveSettings(); }
+      // Der allgemeine Assistent darf ins Internet (einmalige Ergänzung für vorhandene Einrichtungen)
+      if (!st.webAgent) { const d = S.agents.find(a => a.id === 'default'); if (d) { d.tools = [...new Set([...(d.tools || []), 'web_search', 'web_fetch', 'wikipedia'])]; await saveAgents(); } st.webAgent = 1; await saveSettings(); }
       N.call('packages', { on: on('pakete') }).catch(() => {});
     },
     // Text für den Systemprompt: Projekt und Dateien
@@ -271,7 +273,7 @@ Helfer: "import helfer"
       } catch (e) { s += '\n\nDer Arbeitsordner ist gerade nicht erreichbar: ' + e.message; }
       return s;
     },
-    steps: (n, tools) => (tools.some(t => t.name === 'run_python') ? Math.max(n, 15) : n),
+    steps: (n, tools) => Math.max(n, tools.some(t => t.name === 'run_python') ? 15 : tools.some(t => t.name === 'web_search') ? 12 : 0),
     // Office-Anhang lesen; gibt false zurück, wenn der Dateityp nicht passt
     async attach(f) {
       if (OLD.test(f.name)) { toast('Altes Format. Bitte in Office als .xlsx, .docx oder .pptx speichern.'); return true; }
@@ -315,7 +317,9 @@ Helfer: "import helfer"
     export: () => ({ projects: S.projects }),
     async import(d) {
       if (d.projects) { for (const p of d.projects) { const x = proj(p.id); if (x) Object.assign(x, p, { root: x.root, folder: x.folder }); else S.projects.push({ ...p, root: null, folder: '', lost: p.folder || p.lost || '' }); } await saveProjects(); }
-      if (d.agents && !d.settings?.officeAgent) { S.settings.officeAgent = 0; await saveSettings(); }
+      if (d.agents && !d.settings?.officeAgent) S.settings.officeAgent = 0;
+      if (d.agents && !d.settings?.webAgent) S.settings.webAgent = 0;
+      await saveSettings();
     },
     async reset() { PY.kill(''); await N.call('wipe', { root: 'app:*' }); await N.call('clearPackages'); },
   };

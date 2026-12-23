@@ -125,7 +125,7 @@ h1,h2,h3,h4{margin:0}
 .fcard .fe{font-size:1.5rem;line-height:1}.fcard .fn{flex:1;min-width:8rem;display:flex;flex-direction:column;overflow-wrap:anywhere}.fcard .fb{display:flex;gap:.35rem}
 .tool summary .dim{white-space:nowrap}.tool summary .dim:nth-of-type(1){overflow:hidden;text-overflow:ellipsis}
 .srow.srow.kurz{flex-direction:row;align-items:center;gap:1rem}.field.row label{display:block}
-.ctools .send,.ctools .ib{flex:none}.tchip{flex:none;padding:.25rem .65rem .25rem .45rem;color:var(--accent);border-color:var(--accent)}
+.ctools .send,.ctools .ib{flex:none}.ctools .ib.an{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}.tchip{flex:none;padding:.25rem .65rem .25rem .45rem;color:var(--accent);border-color:var(--accent)}
 .fchip{max-width:11rem;padding:.25rem .65rem;min-width:0}
 .empty{text-align:center;padding:12vh 1rem 2rem;color:var(--tx2)}
 .empty .big{font-size:3rem}
@@ -329,6 +329,7 @@ const ICONS = {
   tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
   speak: '<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.600 3.800 5.700 3.800 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.700-3.800-9S9.500 5.600 12 3z"/>',
   folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   think: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.800c.7.6 1.100 1.400 1.100 2.200h5c0-.8.4-1.600 1.100-2.200A6 6 0 0 0 12 3z"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -358,7 +359,7 @@ const PRESET_PROVIDERS = [
   { id: 'lmstudio', name: 'LM Studio (lokal)', type: 'openai', baseUrl: 'http://localhost:1234/v1', models: [], noKey: true },
 ];
 const PRESET_AGENTS = [
-  { id: 'default', name: 'Allgemeiner Assistent', emoji: '💬', prompt: 'Du bist ein hilfreicher, präziser Assistent. Antworte auf Deutsch, außer ich schreibe in einer anderen Sprache. Sei klar und knapp, erkläre Schritt für Schritt, wenn es sinnvoll ist, und sag ehrlich, wenn du etwas nicht sicher weißt.', tools: ['get_datetime', 'calculator'], model: null, temperature: null, maxTokens: null, contextCount: 30 },
+  { id: 'default', name: 'Allgemeiner Assistent', emoji: '💬', prompt: 'Du bist ein hilfreicher, präziser Assistent. Antworte auf Deutsch, außer ich schreibe in einer anderen Sprache. Sei klar und knapp, erkläre Schritt für Schritt, wenn es sinnvoll ist, und sag ehrlich, wenn du etwas nicht sicher weißt.', tools: ['get_datetime', 'calculator', 'web_search', 'web_fetch', 'wikipedia'], model: null, temperature: null, maxTokens: null, contextCount: 30 },
   { id: 'research', name: 'Recherche-Agent', emoji: '🔎', prompt: 'Du bist ein Recherche-Agent. Gehe schrittweise vor: Überlege, welche Informationen fehlen, nutze die Werkzeuge (wikipedia, web_search, web_fetch) und prüfe mehrere Quellen. Antworte auf Deutsch. Nenne am Ende die Quellen (URLs) und trenne gesicherte Fakten von Vermutungen.', tools: ['get_datetime', 'wikipedia', 'web_search', 'web_fetch', 'calculator'], model: null, temperature: null, maxTokens: null, contextCount: 30 },
   { id: 'coder', name: 'Code- & Rechen-Helfer', emoji: '🧮', prompt: 'Du bist ein erfahrener Programmier- und Rechenhelfer. Antworte auf Deutsch. Prüfe Berechnungen und Datenverarbeitung mit dem Werkzeug run_js (JavaScript-Sandbox), statt im Kopf zu rechnen. Zeige Code in Codeblöcken und erkläre kurz, was er tut.', tools: ['run_js', 'calculator', 'get_datetime'], model: null, temperature: null, maxTokens: null, contextCount: 30 },
   { id: 'notes', name: 'Notiz-Agent', emoji: '📝', prompt: 'Du bist ein Notiz-Assistent. Speichere wichtige Informationen, die ich dir gebe, mit notes_save (kurzer Titel, klarer Text). Wenn ich nach früheren Notizen frage, suche mit notes_list. Antworte auf Deutsch.', tools: ['notes_save', 'notes_list', 'get_datetime'], model: null, temperature: null, maxTokens: null, contextCount: 30 },
@@ -595,7 +596,7 @@ class ApiError extends Error {
       if (!msg && Array.isArray(j)) msg = j[0]?.error?.message || '';
     } catch { /* kein JSON */ }
     if (!msg) msg = String(body || '').slice(0, 500);
-    const hint = status === 401 || status === 403 ? ' – API-Schlüssel oder Berechtigung prüfen.' : status === 404 ? ' – Modellname oder API-Adresse prüfen.' : status === 429 ? ' – Limit erreicht, später erneut versuchen.' : '';
+    const hint = status === 401 || status === 403 ? ' – API-Schlüssel oder Berechtigung prüfen.' : status === 402 ? ' – Der Anbieter verlangt Guthaben oder ein Abo.' : status === 404 ? ' – Modellname oder API-Adresse prüfen.' : status === 429 ? ' – Limit erreicht, später erneut versuchen.' : '';
     super((status ? `HTTP ${status}: ` : '') + msg + hint);
     this.status = status; this.body = body;
   }
@@ -1240,12 +1241,19 @@ function ensureReady(chat) {
 }
 
 /* ===== Chat-Engine ===== */
-function buildSystem(agent) {
-  let s = agent.prompt || '';
+function buildSystem(agent, tools = []) {
+  let s = agent.prompt || ''; const has = n => tools.some(t => t.name === n);
   if (S.settings.dateInPrompt) s += `\n\nAktuelles Datum: ${new Date().toLocaleDateString('de-DE', { dateStyle: 'full' })}. (Nur das Datum, damit der Cache gültig bleibt – die genaue Uhrzeit liefert das Werkzeug get_datetime.)`;
+  if (has('web_fetch')) s += '\n\nDu hast Internetzugriff' + (has('web_search') ? ': Suche mit web_search, lies wichtige Treffer mit web_fetch.' : ': Lies Webseiten mit web_fetch und suche mit wikipedia.') + ' Das gilt auch, wenn weiter oben im Chat etwas anderes steht. Nutze das bei aktuellen oder veränderlichen Themen (Nachrichten, Preise, Termine, Versionen, Vorschriften) und wenn du unsicher bist. Nenne dann die Quellen als Links.';
   return s.trim();
 }
-const agentTools = a => (a.tools || []).filter(n => TOOLS[n] && (!NATIVE || NATIVE.X.usable(n))).map(n => ({ name: n, description: TOOLS[n].description, parameters: TOOLS[n].parameters }));
+// Internet: Der Agent gibt vor, ob er ins Netz darf; mit der Weltkugel im Eingabefeld gilt es für den einzelnen Chat
+const WEB_TOOLS = ['web_search', 'web_fetch', 'wikipedia'];
+const searchReady = () => { const s = S.settings.search; return !!({ tavily: s.tavilyKey, jina: s.jinaKey, searx: s.searxUrl })[s.provider]; };
+const webAllowed = () => !NATIVE || NATIVE.X.usable('web_search');
+const webOn = (chat, a) => webAllowed() && (chat?.web ?? (a.tools || []).some(t => t === 'web_search' || t === 'web_fetch'));
+const toolNames = (a, chat) => (chat?.web == null ? a.tools || [] : [...(a.tools || []).filter(t => !WEB_TOOLS.includes(t)), ...(chat.web ? WEB_TOOLS : [])]).filter(t => t !== 'web_search' || searchReady());
+const agentTools = (a, chat) => toolNames(a, chat).filter(n => TOOLS[n] && (!NATIVE || NATIVE.X.usable(n))).map(n => ({ name: n, description: TOOLS[n].description, parameters: TOOLS[n].parameters }));
 function buildHistory(chat, agent) {
   let ms = chat.messages.filter(m => !(m.role === 'assistant' && !m.content && !(m.toolCalls && m.toolCalls.length)));
   const resIds = new Set(ms.filter(m => m.role === 'tool' && m.status !== 'running').map(m => m.toolCallId));
@@ -1265,7 +1273,9 @@ async function runTool(tc, signal, chat, stand) {
   if (!def) return { text: 'Unbekanntes Werkzeug: ' + tc.name, error: true, ms: 0 };
   if (NATIVE && !NATIVE.X.usable(tc.name)) return { text: 'Diese Funktion ist in den Einstellungen ausgeschaltet.', error: true, ms: 0 };
   if (S.settings.confirm?.[tc.name]) {
-    const ok = await confirmDialog('Werkzeug ausführen?', h('div', null, h('b', null, def.label), argView(tc.args)), 'Ausführen');
+    const nie = h('input', { type: 'checkbox' });
+    const ok = await confirmDialog('Werkzeug ausführen?', h('div', null, h('b', null, def.label), argView(tc.args), h('label', { class: 'row sm', style: { marginTop: '.6rem' } }, nie, 'Hier nicht mehr nachfragen')), 'Ausführen');
+    if (ok && nie.checked) { S.settings.confirm[tc.name] = false; saveSettings(); }
     if (!ok) return { text: 'Vom Nutzer abgelehnt.', error: true, ms: 0 };
   }
   try {
@@ -1297,7 +1307,7 @@ async function runChat(chat) {
 async function runChatInner(chat) {
   const agent = getAgent(chat.agentId), ref = resolveModel(chat), prov = getProv(ref.p);
   const ctrl = new AbortController(); S.running.set(chat.id, ctrl); updateRunUI();
-  const tools = agentTools(agent); let system = buildSystem(agent), maxSteps = S.settings.maxSteps || 8;
+  const tools = agentTools(agent, chat); let system = buildSystem(agent, tools), maxSteps = S.settings.maxSteps || 8;
   const think = thinkOf(chat); let note = '';
   let finished = false;
   try {
@@ -1515,6 +1525,11 @@ function renderChatList() {
 function pickAgent(chat) {
   const m = openModal({ title: 'Agent wählen', body: h('div', { class: 'mlist' }, S.agents.map(a => h('div', { class: 'mrow' + (a.id === chat.agentId ? ' on' : ''), onclick: async () => { chat.agentId = a.id; await saveChat(chat); m.close(); render(); } }, h('span', null, a.emoji), h('span', null, a.name)))), buttons: [{ label: 'Agenten verwalten', onClick: () => { S.view = 'agents'; render(); } }, { label: 'Schließen' }] });
 }
+async function toggleWeb(chat) {
+  if (!webAllowed()) return toast('Internet ist aus: Einstellungen → Werkzeuge → Internet-Werkzeuge.');
+  chat.web = !webOn(chat, getAgent(chat.agentId)); if (chat.messages.length) await saveChat(chat); render();
+  toast(!chat.web ? 'Internet aus für diesen Chat' : searchReady() ? 'Internet an: Suche und Webseiten' : 'Internet an, aber ohne Suche: Schlüssel fehlt (Einstellungen → Werkzeuge)');
+}
 function pickThink(chat) {
   const ref = resolveModel(chat), ks = thinkLevels(ref && getProv(ref.p), ref?.m || ''), cur = thinkOf(chat); let all = false;
   const m = openModal({ title: 'Wie stark soll das Modell denken?', body: h('div', null,
@@ -1552,9 +1567,10 @@ function buildComposer(chat) {
   UI.sendBtn = h('button', { class: 'send', onclick: () => { const c = S.running.get(chat.id); if (c) c.abort(); else doSend(); } });
   const box = h('div', { class: 'cbox' }, UI.pend, ta, h('div', { class: 'ctools' },
     h('button', { class: 'ib', title: 'Datei oder Bild anhängen', onclick: () => file.click() }, ic('clip')), file,
-    h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
+    NATIVE ? null : h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
     NATIVE ? h('button', { class: 'ib', title: 'Diktieren', 'aria-label': 'Diktieren', onclick: () => NATIVE.send({ t: 'listen' }) }, ic('mic')) : null,
     NATIVE ? NATIVE.X.chip(chat) : null,
+    h('button', { class: 'ib' + (webOn(chat, getAgent(chat.agentId)) ? ' an' : ''), title: 'Internet', 'aria-label': 'Internet', 'aria-pressed': String(webOn(chat, getAgent(chat.agentId))), onclick: () => toggleWeb(chat) }, ic('globe')),
     h('button', { class: thinkOf(chat) === 'auto' ? 'ib' : 'chip tchip', title: 'Denkstufe', 'aria-label': 'Denkstufe: ' + thinkLabel(thinkOf(chat)), onclick: () => pickThink(chat) }, ic('think'), thinkOf(chat) === 'auto' ? null : thinkLabel(thinkOf(chat))),
     h('span', { class: 'sp' }), UI.sendBtn));
   // Fokus im Textfeld halten, wenn eine Taste der Werkzeugleiste gedrückt wird: sonst verschwindet die Tastatur,
@@ -1860,8 +1876,10 @@ function settingsTools() {
   }; drawNotes();
   return h('div', null,
     NATIVE ? NATIVE.X.switches() : null,
-    h('h3', NATIVE ? { style: { marginTop: '1.4rem' } } : null, 'Vor Ausführung fragen'), h('p', { class: 'dim sm' }, 'Welche Werkzeuge erst nach deiner Bestätigung laufen. Welche Agenten welche Werkzeuge nutzen, stellst du unter „Agenten“ ein.'),
-    Object.entries(TOOLS).map(([k, t]) => srow(t.label, sw(!!st.confirm[k], v => { st.confirm[k] = v; save(); }), t.description.slice(0, 90))),
+    h('h3', NATIVE ? { style: { marginTop: '1.4rem' } } : null, 'Vorher fragen'), h('p', { class: 'dim sm' }, 'An heißt: Die App fragt dich jedes Mal, bevor das Werkzeug läuft. Ein- oder ausgeschaltet wird es damit nicht.'),
+    foldable('vorher', h('details', { class: 'tool' }, h('summary', null, h('b', null, 'Werkzeuge'), h('span', { class: 'dim sm' }, (n => (n ? n + ' mit Rückfrage' : 'keine Rückfragen'))(Object.keys(TOOLS).filter(k => st.confirm[k]).length)), h('span', { class: 'sp' }), ic('chev', 14)),
+      h('div', { class: 'tbody' }, h('button', { class: 'btn sm', onclick: () => { for (const k in st.confirm) st.confirm[k] = false; save(); render(); } }, 'Nirgends nachfragen'),
+        Object.entries(TOOLS).map(([k, t]) => { const r = srow(t.label, sw(!!st.confirm[k], v => { st.confirm[k] = v; save(); })); r.classList.add('kurz'); return r; })))),
     h('h3', { style: { marginTop: '1.4rem' } }, 'Websuche'),
     srow('Anbieter', select([['tavily', 'Tavily (Schlüssel)'], ['jina', 'Jina (Schlüssel)'], ['searx', 'SearXNG (eigene Adresse)']], st.search.provider, v => { st.search.provider = v; save(); render(); })),
     st.search.provider === 'tavily' ? srow('Tavily-Schlüssel', h('input', { class: 'inp', type: 'password', value: st.search.tavilyKey, oninput: e => { st.search.tavilyKey = e.target.value.trim(); save(); } })) : null,
