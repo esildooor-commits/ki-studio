@@ -1,0 +1,293 @@
+package de.lukaschewitsch.kilokal
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.ServiceConnection
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.PowerManager
+import android.provider.OpenableColumns
+import android.util.Log
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.File
+import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MainActivity : Activity() {
+    private val ui = Handler(Looper.getMainLooper())
+    private val io = Executors.newFixedThreadPool(2)
+    private lateinit var wurzel: FrameLayout
+    private var web: WebView? = null
+    private var seite: JavaScriptReplyProxy? = null
+    private var sichtbar = false
+    private var bereit = false
+    private var geteilt: Intent? = null
+    private var speichern: String? = null
+    private var ruheMin = 10
+    /** App ist länger im Hintergrund: Speicher des Modells zurückgeben */
+    private val schlafen = Runnable { if (!sichtbar && auftrag == 0 && motor != null) starten(JSONObject().put("op", "ende").put("i", 0)) }
+
+    // ---------- Verbindung zum Motor ----------
+    private var motor: Messenger? = null
+    private var gebunden = false
+    private var absicht = false // der Motor wurde absichtlich beendet
+    private val wartend = ArrayList<JSONObject>()
+    private var auftrag = 0 // laufender Auftrag oder 0
+    private val rueck = Messenger(Handler(Looper.getMainLooper()) { m ->
+        m.data?.getString("j")?.let { s ->
+            val o = JSONObject(s)
+            val a = o.optString("a")
+            if (o.optInt("i") == auftrag && (a == "fertig" || a == "fehler" || a == "abbruch")) { auftrag = 0; ruhe(); if (a == "fertig" && !sichtbar) hinweis("Die Antwort ist fertig") }
+            senden(o)
+        }
+        true
+    })
+    private val draht = object : ServiceConnection {
+        override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
+            motor = Messenger(b); absicht = false
+            wartend.toList().also { wartend.clear() }.forEach { anMotor(it) }
+        }
+        override fun onServiceDisconnected(n: ComponentName?) = tot()
+        override fun onBindingDied(n: ComponentName?) = tot()
+    }
+
+    private fun tot() {
+        motor = null
+        if (gebunden) { runCatching { unbindService(draht) }; gebunden = false }
+        val war = auftrag; val gewollt = absicht
+        auftrag = 0; absicht = false; ruhe()
+        // Android braucht einen Moment, bis der Grund bekannt ist
+        ui.postDelayed({ senden(JSONObject().put("t", "motor").put("i", war).put("a", "tot").put("v", JSONObject().put("gewollt", gewollt).put("grund", grund()))) }, if (gewollt) 0 else 800)
+    }
+
+    /** Warum der Motor-Prozess beendet wurde */
+    private fun grund(): String {
+        if (Build.VERSION.SDK_INT < 30) return ""
+        val e = getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(packageName, 0, 6).firstOrNull { it.processName.endsWith(":motor") } ?: return ""
+        return when (e.reason) {
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "speicher"
+            ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_CRASH -> "absturz"
+            ApplicationExitInfo.REASON_SIGNALED -> if (e.status == 9) "speicher" else "absturz"
+            else -> "anderes " + e.reason
+        }
+    }
+
+    private fun anMotor(o: JSONObject) {
+        val m = motor
+        if (m == null) {
+            if (o.getString("op") == "stopp" || o.getString("op") == "ende") return
+            wartend.add(o)
+            if (!gebunden) gebunden = bindService(Intent(this, MotorDienst::class.java), draht, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
+            return
+        }
+        val n = Message.obtain(); n.replyTo = rueck; n.data = Bundle().apply { putString("j", o.toString()) }
+        try { m.send(n) } catch (e: Exception) { Log.w(Motor.TAG, "Motor", e); wartend.add(o); tot() }
+    }
+
+    private fun starten(o: JSONObject) {
+        val op = o.getString("op")
+        if (op in listOf("chat", "tempo", "laden")) {
+            auftrag = o.getInt("i")
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            fragen()
+            if (sichtbar) runCatching { startForegroundService(Intent(this, MotorDienst::class.java)) }.onFailure { Log.w(Motor.TAG, "Dienst", it) }
+        }
+        if (op == "ende") absicht = true
+        anMotor(o)
+    }
+
+    private fun ruhe() = window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    private fun hinweis(t: String) = Mitteilung.zeigen(this, 5, Mitteilung.bauen(this, Mitteilung.FERTIG, t))
+
+    private fun fragen() {
+        val p = getPreferences(MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0 && !p.getBoolean("gefragt", false)) {
+            p.edit().putBoolean("gefragt", true).apply()
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 9)
+        }
+    }
+
+    // ---------- Fenster ----------
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        wurzel = FrameLayout(this)
+        val w = WebView(this).also { web = it }
+        wurzel.addView(w, FrameLayout.LayoutParams(-1, -1))
+        setContentView(wurzel)
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            wurzel.setOnApplyWindowInsetsListener { v, e ->
+                val i = e.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+                WindowInsets.CONSUMED
+            }
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        farbe("#ffffff", false)
+        w.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true
+            allowFileAccess = false; allowContentAccess = false; setSupportMultipleWindows(false)
+        }
+        w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        if (BuildConfig.PRUEFUNG) WebView.setWebContentsDebuggingEnabled(true)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Toast.makeText(this, "Bitte „Android System WebView“ im Play Store aktualisieren", Toast.LENGTH_LONG).show(); finish(); return
+        }
+        WebViewCompat.addWebMessageListener(w, "KIPort", setOf(QUELLE)) { _, m, von, haupt, antwort ->
+            if (haupt && von.toString() == QUELLE) {
+                seite = antwort
+                try { annehmen(JSONObject(m.data ?: "{}")) } catch (e: Exception) { Log.w(Motor.TAG, "Nachricht", e) }
+            }
+        }
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = assets.shouldInterceptRequest(r.url)
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                if (r.url.toString().startsWith("$QUELLE/index.html")) return false
+                if (r.hasGesture() && r.url.scheme in listOf("https", "http", "mailto")) try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (e: ActivityNotFoundException) { toast("Keine App dafür gefunden") }
+                return true
+            }
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
+                wurzel.removeView(v); v.destroy(); web = null; seite = null; bereit = false
+                if (!isFinishing) recreate()
+                return true
+            }
+        }
+        Lader.melden = { o -> senden(o); if (o.optString("v") == "fertig" && !sichtbar) ui.post { hinweis("Das Modell ist heruntergeladen") } }
+        geteilt = if (state == null) intent else null
+        w.loadUrl("$QUELLE/index.html")
+    }
+
+    override fun onStart() { super.onStart(); sichtbar = true; ui.removeCallbacks(schlafen); getSystemService(NotificationManager::class.java).cancel(5); senden(JSONObject().put("t", "sichtbar").put("v", true)) }
+    override fun onStop() { sichtbar = false; if (ruheMin > 0) ui.postDelayed(schlafen, ruheMin * 60_000L); senden(JSONObject().put("t", "sichtbar").put("v", false)); super.onStop() }
+    override fun onDestroy() {
+        ui.removeCallbacks(schlafen)
+        if (gebunden) { runCatching { unbindService(draht) }; gebunden = false }
+        web?.let { wurzel.removeView(it); it.destroy() }; web = null; seite = null
+        super.onDestroy()
+    }
+
+    @Deprecated("Zurück-Taste")
+    override fun onBackPressed() {
+        val w = web ?: return super.onBackPressed()
+        w.evaluateJavascript("window.KIBack ? KIBack() : false") { if (it != "true") moveTaskToBack(true) }
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); geteilt = i; uebergeben() }
+    private fun uebergeben() {
+        val i = geteilt ?: return
+        if (!bereit) return
+        geteilt = null
+        if (i.action == Intent.ACTION_SEND) i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { senden(JSONObject().put("t", "geteilt").put("v", it.toString().take(200_000))) }
+    }
+
+    private fun toast(t: String) = ui.post { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
+    private fun senden(o: JSONObject) { val s = o.toString(); ui.post { if (web != null) seite?.postMessage(s) } }
+
+    // ---------- Nachrichten von der Oberfläche ----------
+    private fun annehmen(m: JSONObject) {
+        when (m.getString("t")) {
+            "motor" -> starten(m)
+            "bereit" -> { bereit = true; uebergeben() }
+            "ruhe" -> ruheMin = m.getInt("v")
+            "farbe" -> farbe(m.getString("bg"), m.getBoolean("dunkel"))
+            "kopieren" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KI Lokal", m.getString("v")))
+            "teilen" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("v")), null))
+            "sichern" -> { speichern = m.getString("v"); datei(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, m.getString("name")), SICHERN) }
+            "waehlen" -> datei(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), WAEHLEN)
+            "ruf" -> {
+                val i = m.getInt("i")
+                io.execute {
+                    val o = JSONObject().put("t", "ret").put("i", i)
+                    try { o.put("v", arbeit(m.getString("op"), m)) } catch (e: Throwable) { Log.w(Motor.TAG, m.getString("op"), e); o.put("x", if (e is Hinweis) e.message else if (e is java.io.IOException) "Keine Verbindung: " + (e.message ?: "") else e.message ?: "Fehler") }
+                    senden(o)
+                }
+            }
+        }
+    }
+
+    private fun arbeit(op: String, m: JSONObject): Any = when (op) {
+        "start" -> JSONObject().also { Lader.aufraeumen(this) }.put("version", BuildConfig.VERSION_NAME).put("lader", Lader.aktiv ?: JSONObject.NULL).put("lage", lage())
+        "lage" -> lage()
+        "liste" -> JSONObject().put("modelle", Lader.liste(this)).put("teile", Lader.teile(this)).put("frei", Lader.frei(this)).put("zwischen", Ablage.groesse(File(filesDir, "zwischen")))
+        "suchen" -> Lader.suchen()
+        "dateien" -> Lader.dateien(m.getString("repo"))
+        "holen" -> { val ok = Lader.laden(applicationContext, m.getString("repo"), m.getString("datei"), m.getString("name")); if (ok) ui.post { fragen(); runCatching { startForegroundService(Intent(this, LadeDienst::class.java)) } }; ok }
+        "halten" -> { Lader.stoppen(); true }
+        "loeschen" -> { Lader.loeschen(this, m.getString("datei")); true }
+        "teilWeg" -> { Lader.teilLoeschen(this, m.getString("name")); true }
+        "zwischenWeg" -> { Lader.zwischenLoeschen(this); true }
+        "mobil" -> getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+        else -> throw IllegalArgumentException(op)
+    }
+
+    private fun lage(): JSONObject {
+        val mi = ActivityManager.MemoryInfo(); getSystemService(ActivityManager::class.java).getMemoryInfo(mi)
+        val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return JSONObject().put("ram", mi.totalMem).put("ramFrei", mi.availMem).put("frei", Lader.frei(this)).put("kerne", Runtime.getRuntime().availableProcessors())
+            .put("geraet", Build.MANUFACTURER + " " + Build.MODEL).put("chip", if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL else Build.HARDWARE)
+            .put("android", Build.VERSION.RELEASE).put("grad", (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0)
+            .put("drossel", if (Build.VERSION.SDK_INT >= 29) getSystemService(PowerManager::class.java).currentThermalStatus else 0)
+    }
+
+    private fun datei(i: Intent, was: Int) = try { startActivityForResult(i, was) } catch (e: ActivityNotFoundException) { toast("Keine Dateiauswahl gefunden") }
+
+    override fun onActivityResult(was: Int, ergebnis: Int, d: Intent?) {
+        super.onActivityResult(was, ergebnis, d)
+        val u: Uri = d?.data ?: return
+        if (ergebnis != RESULT_OK) return
+        if (was == SICHERN) { val s = speichern ?: return; speichern = null; io.execute { try { contentResolver.openOutputStream(u, "wt")!!.use { it.write(s.toByteArray()) }; toast("Gespeichert") } catch (e: Exception) { toast("Speichern fehlgeschlagen") } } }
+        if (was == WAEHLEN) io.execute {
+            var name = "Modell"; var gross = 0L
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst()) { name = c.getString(0) ?: name; gross = c.getLong(1) } }
+            if (name.endsWith(".json")) {
+                try { senden(JSONObject().put("t", "sicherung").put("v", contentResolver.openInputStream(u)!!.use { it.readBytes() }.toString(Charsets.UTF_8))) } catch (e: Exception) { toast("Datei nicht lesbar") }
+            } else if (!Lader.uebernehmen(applicationContext, u, name, gross)) toast("Es wird gerade schon ein Modell heruntergeladen")
+            else ui.post { runCatching { startForegroundService(Intent(this, LadeDienst::class.java)) } }
+        }
+    }
+
+    private fun farbe(f: String, dunkel: Boolean) {
+        val c = Color.parseColor(f)
+        wurzel.setBackgroundColor(c); web?.setBackgroundColor(c)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val h = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.decorView.windowInsetsController?.setSystemBarsAppearance(if (dunkel) 0 else h, h)
+        } else { window.statusBarColor = c; window.navigationBarColor = c; @Suppress("DEPRECATION") run { wurzel.systemUiVisibility = if (dunkel) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR } }
+    }
+
+    companion object { private const val QUELLE = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN; private const val SICHERN = 1; private const val WAEHLEN = 2 }
+}

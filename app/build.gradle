@@ -1,0 +1,25 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+def build = (System.getenv('BUILD_NO') ?: '1').toInteger()
+
+android {
+    namespace 'de.lukaschewitsch.kilokal'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig { applicationId 'de.lukaschewitsch.kilokal'; minSdk 31; targetSdk 35; versionCode build; versionName "1.0.$build" }
+    buildTypes {
+        // Unsigniert: Der Schlüssel liegt absichtlich nicht im öffentlichen Repository
+        release { minifyEnabled false; ndk { abiFilters 'arm64-v8a' }; buildConfigField 'boolean', 'PRUEFUNG', 'false' }
+        // Gleicher Bau für den virtuellen Test-Androiden (x86_64) mit offener Prüfschnittstelle
+        pruefung { minifyEnabled false; matchingFallbacks = ['release']; ndk { abiFilters 'x86_64' }; signingConfig signingConfigs.debug; buildConfigField 'boolean', 'PRUEFUNG', 'true' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    // Die Rechenbibliotheken werden gepackt: kleinere APK, beim Installieren legt Android sie entpackt ab
+    packaging { jniLibs { useLegacyPackaging true } }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+dependencies {
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.21.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.15.0'
+}
