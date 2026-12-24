@@ -70,7 +70,7 @@ async function infoHolen(d) { if (!d || S.info[d]) return S.info[d]; try { S.inf
 const EMPFOHLEN = [
   { name: 'Gemma 4 E2B', repo: 'litert-community/gemma-4-E2B-it-litert-lm', datei: 'gemma-4-E2B-it.litertlm', groesse: 2.48e9, marke: 'Empfohlen', text: 'Dein Alltagsmodell: schnell, gutes Deutsch, versteht Bilder und Ton und kann nachdenken.' },
   { name: 'Gemma 4 E4B', repo: 'litert-community/gemma-4-E4B-it-litert-lm', datei: 'gemma-4-E4B-it.litertlm', groesse: 3.49e9, marke: 'Klüger, langsamer', text: 'Für schwierige Fragen, Bilder und Ton. Etwa halb so schnell und braucht viel Arbeitsspeicher.' },
-  { name: 'LFM3 1.7B', repo: 'litert-community/LFM3-1.7B-LiteRT', datei: 'LFM3-1.7B_mixed_int4_ekv4096.litertlm', groesse: 1.44e9, marke: 'Klein, nur Text', text: 'Gut zum Umschreiben und Zusammenfassen. Weiß wenig, also nicht für Wissensfragen.' },
+  { name: 'LFM3 1.7B', repo: 'litert-community/LFM3-1.7B-LiteRT', datei: 'LFM3-1.7B_mixed_int4_ekv4096.litertlm', groesse: 1.44e9, marke: 'Klein, nur Text', text: 'Braucht am wenigsten Speicher. Macht im Deutschen mehr Fehler als Gemma und weiß weniger, mit „Denken“ wird es besser.' },
 ];
 
 /* ===== Motor ===== */
@@ -145,7 +145,7 @@ function antworten(c) {
       $('#stand')?.remove(); if (v.v) e.querySelector('.roh').append(v.v); if (v.d) { const d = e.querySelector('.denk'); d.hidden = false; d.querySelector('div').append(v.d); }
       if (S.fest) runter();
     }
-    else if (was === 'fertig') { a.w = v; if (v.t != null) { a.d = a.d || a.t.slice(0, -v.t.length).replace(/<\/?think>/g, '').trim(); a.t = v.t; delete v.t; } if (!a.t && !a.d) a.fehler = 'Das Modell hat nichts geantwortet. Versuche es noch einmal oder formuliere anders.'; S.motor.belegt = v.belegt; ende(); }
+    else if (was === 'fertig') { a.w = v; if (v.t != null) { if (st.denken && !a.d) a.d = a.t.slice(0, -v.t.length).replace(/<\/?think>/g, '').trim(); a.t = v.t; delete v.t; } if (!a.t && !a.d) a.fehler = 'Das Modell hat nichts geantwortet. Versuche es noch einmal oder formuliere anders.'; S.motor.belegt = v.belegt; ende(); }
     else if (was === 'abbruch') { a.halt = true; ende(); }
     else if (was === 'fehler') { a.fehler = v.x; a.genau = v.d; ende(); }
     else if (was === 'tot') { if (v.gewollt) a.halt = true; else { a.fehler = totText(v.grund); a.tot = true; if (c.n.some(x => x.a?.some(y => y.art === 'bild')) && S.st.bildWerk === 'gpu' && v.grund !== 'speicher') { S.st.bildWerk = 'cpu'; merken(); a.fehler = 'Der Grafiktreiber ist beim Bild abgestürzt. Bilder rechnet ab jetzt der Prozessor. Tippe auf „Noch einmal“.'; } } ende(); }
@@ -304,7 +304,7 @@ function seiteModelle() {
     h('p', { class: 'kl dim', style: { marginTop: '1.2rem' } }, `Frei: ${gross(S.frei)}. Beim ersten Start legt jedes Modell einen Zwischenspeicher an, damit es später schneller lädt.`), S.zwischen > 5e7 ? kn(`Zwischenspeicher leeren (${gross(S.zwischen)})`, async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); await motorAus(); await N.ruf('zwischenWeg'); await auffrischen(); zeichnen(); }, 'klein') : null);
 }
 /* Hinweise zu den Modellen, die für ein Handy mit 12 GB und deutsche Texte infrage kommen */
-const HINWEIS = { 'gemma-4-E2B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Die beste Wahl für den Alltag.', 'gemma-4-E4B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Klüger, aber langsamer.', 'LFM3-1.7B-LiteRT': 'Klein und neu, kann Deutsch. Gut zum Umschreiben, weiß aber wenig.', 'granite-4.2-3b': 'Stark bei Rechnen und Logik. Deutsch nur zweite Wahl, langsam.', 'Qwen3.5-2B': 'Allrounder für Text.', 'Qwen3.5-4B': 'Gute Testwerte, aber langsam und braucht viel Arbeitsspeicher.', 'Ministral-3-3B-Instruct-2512': 'Aus Frankreich, nur Text. Auf dem Prozessor langsam.', 'LFM3-VL-2B-LiteRT': 'Versteht Bilder, aber nur Englisch.', 'Xiaomi-OCR-0': 'Liest Text aus Dokumentfotos, nur Englisch und Chinesisch.' };
+const HINWEIS = { 'gemma-4-E2B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Die beste Wahl für den Alltag.', 'gemma-4-E4B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Klüger, aber langsamer.', 'LFM3-1.7B-LiteRT': 'Klein, nur Text. Im Deutschen schwächer als Gemma und im Test nicht schneller.', 'granite-4.2-3b': 'Stark bei Rechnen und Logik. Deutsch nur zweite Wahl, langsam.', 'Qwen3.5-2B': 'Allrounder für Text.', 'Qwen3.5-4B': 'Gute Testwerte, aber langsam und braucht viel Arbeitsspeicher.', 'Ministral-3-3B-Instruct-2512': 'Aus Frankreich, nur Text. Auf dem Prozessor langsam.', 'LFM3-VL-2B-LiteRT': 'Versteht Bilder, aber nur Englisch.', 'Xiaomi-OCR-0': 'Liest Text aus Dokumentfotos, nur Englisch und Chinesisch.' };
 const BESTE = { 'LFM3-1.7B-LiteRT': 'LFM3-1.7B_mixed_int4_ekv4096.litertlm', 'granite-4.2-3b': 'granite-4.2-3b_int4.litertlm', 'LFM3-VL-2B-LiteRT': 'LFM3-VL-2B_int4.litertlm', 'gemma-4-E2B-it-litert-lm': 'gemma-4-E2B-it.litertlm', 'gemma-4-E4B-it-litert-lm': 'gemma-4-E4B-it.litertlm' };
 const milliarden = n => { const m = /(?:^|[-_ ]E?)(\d+(?:\.\d+)?)([BM])(?![a-z])/i.exec(n); return m ? (m[2].toUpperCase() === 'M' ? m[1] / 1000 : +m[1]) : 0; };
 const kannBild = m => /image|video|any-to-any/.test(m.art) || /gemma-4-E\dB/.test(m.name);

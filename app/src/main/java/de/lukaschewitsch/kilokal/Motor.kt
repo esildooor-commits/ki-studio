@@ -207,7 +207,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         val schluessel = rolle + text + teile.joinToString("") { "\u0000" + it.getString("datei") }
         val kosten = schaetzen(text) + teile.sumOf { if (it.getString("art") == "bild") ((geladen?.budget ?: 0).coerceAtLeast(256) + 4) * (if (it.optBoolean("genau")) 5 else 1) else it.optInt("sek", 30) * 25 + 4 }
         /** Erst die Bilder, dann die Frage, dann der Ton: So steht es in Googles Anleitung für Gemma 4 */
-        fun inhalt(tonVor: Boolean = false): Contents {
+        fun inhalt(): Contents {
             val bilder = ArrayList<Content>(); val ton = ArrayList<Content>(); var fehlt = 0
             for (t in teile) {
                 val f = Anhang.datei(ctx, t.getString("datei"))
@@ -217,7 +217,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
                 if (t.optBoolean("genau")) Anhang.kacheln(f).takeIf { it.isNotEmpty() }?.let { k -> bilder.add(Content.Text("Vergrößerte Ausschnitte desselben Bildes:")); k.forEach { bilder.add(Content.ImageFile(it.path)) } }
             }
             val frage = Content.Text(if (fehlt > 0) "[$fehlt Anhang nicht mehr vorhanden]\n$text" else text)
-            return Contents.of(bilder + if (tonVor) ton + frage else listOf(frage) + ton)
+            return Contents.of(bilder + frage + ton)
         }
     }
 
@@ -259,7 +259,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         val g = gespraech!!
         melden(i, "stand", JSONObject().put("v", if (frage.teile.isEmpty()) "liest" else "sieht"))
         val strafe = k.optDouble("strafe", 1.0).toFloat()
-        val e = lauf(g, frage.inhalt(k.optBoolean("tonVor")), laenge, if (strafe > 1.001f) RepetitionPenaltyConfig(repetitionPenalty = strafe, windowSize = 256) else null, i)
+        val e = lauf(g, frage.inhalt(), laenge, if (strafe > 1.001f) RepetitionPenaltyConfig(repetitionPenalty = strafe, windowSize = 256) else null, i)
         // Manche Modelle lassen das Ende ihres Denkprozesses im Text stehen
         val sauber = if ("</think>" in e.text) e.text.substringAfterLast("</think>").trimStart() else e.text
         gesehen = soll + frage.schluessel + ("m$sauber")

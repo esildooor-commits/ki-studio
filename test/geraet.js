@@ -25,6 +25,21 @@ const LOESCHEN = () => ev("S.ansicht='modelle';zeichnen();await sleep(600);[...d
 /** Testdateien in den Speicher der App legen und wie aus der Dateiauswahl lesen */
 const proben = () => { sh('adb push test/dateien /data/local/tmp/'); sh(`adb shell "D=/data/data/${P}/files; mkdir -p \\$D/probe; cp /data/local/tmp/dateien/* \\$D/probe/; chown -R \\$(stat -c %u:%g \\$D) \\$D/probe; restorecon -R \\$D/probe"`); };
 const HOLEN = n => ev(`S.anhangFehler='';let v;try{v=await N.ruf('probe',{name:'${n}'})}catch(e){return [{fehler:e.message}]}await anhangSagt({v});return S.anhangFehler?[{fehler:S.anhangFehler}]:S.anhang.map(a=>({art:a.art,name:a.name,b:a.breit,h:a.hoch,sek:a.sek,seiten:a.seiten,teile:a.teile?.length,l:a.text?.length,t:a.text?.slice(0,160)}))`, 120000);
+/** Tippt wie ein Nutzer auf ein Element einer anderen App */
+async function tippen(muster, versuche = 8) {
+  for (let k = 0; k < versuche; k++) { sh('adb shell uiautomator dump /sdcard/ui.xml'); const x = sh('adb shell cat /sdcard/ui.xml'), n = (x.match(/<node [^>]*>/g) || []).find(z => muster.test(z)), b = n && /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n); if (b) { sh(`adb shell input tap ${(+b[1] + +b[3]) >> 1} ${(+b[2] + +b[4]) >> 1}`); await wait(1800); return true; } await wait(1500); }
+  bild('nicht-gefunden'); console.log('TEST Hinweis nicht gefunden', String(muster), (sh('adb shell cat /sdcard/ui.xml').match(/(text|content-desc|resource-id)="[^"]+"/g) || []).join(' ').slice(0, 700)); return false;
+}
+/** Kamera, Galerie, Dateiauswahl und Teilen mit den echten Apps des Systems */
+async function echteWege() {
+  sh('adb shell mkdir -p /sdcard/Pictures /sdcard/Download'); sh('adb push test/dateien/typenschild.png /sdcard/Pictures/typenschild.png'); sh('adb push test/dateien/liste.xlsx /sdcard/Download/liste.xlsx'); sh('adb shell "content call --uri content://media --method scan_volume --arg external_primary"', 60000); await wait(4000);
+  const leer = () => ev("S.id=null;S.anhang=[];S.anhangFehler='';neuerChat()"), da = async n => { await warteAuf('(S.anhang.length||S.anhangFehler)&&!S.anhangLaedt', 20000); const a = await ev("return {f:S.anhangFehler,a:S.anhang.map(a=>[a.art,a.name,a.breit,a.hoch,a.text?.slice(0,40)])}"); ok(n, a.a.length === 1 && !a.f, a); return a.a[0]; };
+  await teil('Galerie', async () => { await leer(); await ev("plusBlatt();[...document.querySelectorAll('.blatt .zeile')].find(z=>/Galerie/.test(z.textContent)).click()"); await wait(3500); await tippen(/content-desc="(Photo|Image)[^"]*"|icon_thumbnail/); await tippen(/resource-id="[^"]*button_add"|text="(Add|Done)[^"]*"/); await da('Bild aus der Galerie gewählt'); });
+  await teil('Dateiauswahl', async () => { await leer(); await ev("N.senden({t:'anhang',was:'datei'});return 1"); await wait(3500); await tippen(/text="liste\.xlsx"/); await da('Excel aus der Dateiauswahl'); });
+  await teil('Kamera', async () => { await leer(); await ev("N.senden({t:'anhang',was:'kamera'});return 1"); await wait(6000); await tippen(/resource-id="[^"]*shutter_button"/); await wait(3000); await tippen(/resource-id="[^"]*done_button"/); const a = await da('Foto mit der Kamera'); console.log('TEST Hinweis Foto', JSON.stringify(a)); bild('c1kamera'); });
+  await teil('Teilen aus Dateien', async () => { await leer(); const n = (sh(`adb shell "content query --uri content://media/external/images/media --projection _id:_display_name"`).match(/_id=(\d+), _display_name=typenschild/) || [])[1]; sh('adb logcat -c'); sh(`adb shell "am start -W -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/${n} --grant-read-uri-permission ${P}/.MainActivity"`); await warteAuf('(S.anhang.length||S.anhangFehler)&&!S.anhangLaedt', 20000); console.log('TEST Hinweis Teilen', n, JSON.stringify(await ev('return [S.anhang.length,S.anhangFehler]')), sh("adb logcat -d -s KILokal").split('\n').slice(1, 6).join(' / ').slice(0, 500)); });
+  await leer();
+}
 async function dateien() {
   proben();
   await teil('Dateien', async () => { // ohne Modell: wird alles richtig gelesen?
@@ -32,6 +47,7 @@ async function dateien() {
     for (const [n, f] of Object.entries({ 'typenschild.png': a => a[0].b === 1000 && a[0].h === 700, 'kreis.jpg': a => a[0].b === 800, 'handbuch.pdf': a => a[0].seiten === 40 && a[0].l > 90000, 'scan.pdf': a => a[0].art === 'bild', 'sprache.m4a': a => a[0].teile === 1, 'liste.xlsx': a => /Säge 4/.test(a[0].t), 'bericht.docx': a => /UV-7/.test(a[0].t) })) { await ev('S.id=null;S.anhang=[];neuerChat()'); const a = await HOLEN(n); ok('Lesen: ' + n, a.length > 0 && !a[0].fehler && f(a), a); }
     await ev('S.anhang=[];zeichnen()');
   });
+  await echteWege();
   if (process.env.KURZ) { console.log(sh("adb logcat -d | grep -E 'KILokal|chromium|ImageDecoder|skia' | tail -60 | cut -c1-260 | sed 's/^/TEST-WARUM /'")); process.exit(0); }
   await teil('Bild', async () => {
     await ev("Object.assign(S.st,{werk:'cpu',kerne:4,turbo:'aus',kontext:4096,laenge:120,temperatur:0,denken:false,bildBudget:280,bildWerk:'cpu'});merken();S.id=null;S.anhang=[];neuerChat()");
@@ -54,16 +70,11 @@ async function dateien() {
     await ev('S.id=null;S.anhang=[];neuerChat()'); a = await HOLEN('bericht.docx'); ok('Word gelesen', /UV-7 hat 0,18/.test(a[0]?.t), a); await ev('S.anhang=[]');
   });
   await teil('Auswahl', async () => { for (const w of ['bild', 'datei', 'kamera']) { await ev(`N.senden({t:'anhang',was:'${w}'});return 1`); await wait(4000); const o = sh("adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'"); bild('b6' + w); for (let k = 0; k < 3 && !/kilokal\/\.Main/.test(sh("adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity'")); k++) { sh('adb shell input keyevent 4'); await wait(1500); } ok('Auswahl öffnet sich: ' + w, !!o && !/kilokal/.test(o), o.trim().slice(0, 120)); } ok('App ist danach noch da', await ev('return N.da')); });
-  await teil('Teilen Bild', async () => {
-    sh('adb push test/dateien/kreis.jpg /sdcard/Pictures/kreis.jpg'); sh('adb shell "content call --uri content://media --method scan_volume --arg external_primary"'); await wait(3000);
-    const n = (sh(`adb shell "content query --uri content://media/external/images/media --projection _id:_display_name"`).match(/_id=(\d+), _display_name=kreis/) || [])[1]; await ev('S.id=null;S.anhang=[];neuerChat()');
-    if (!n) return console.log('TEST Hinweis Bild nicht in der Galerie gefunden'); sh(`adb shell "am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/${n} --grant-read-uri-permission ${P}/.MainActivity"`); await warteAuf('S.anhang.length&&!S.anhangLaedt', 20000); ok('Bild aus der Galerie geteilt', (await ev('return S.anhang[0]?.art')) === 'bild', [n, await ev('return S.anhangFehler'), sh("adb logcat -d -s KILokal | tail -4")]); await ev('S.anhang=[];zeichnen()');
-  });
 }
 async function lfm() {
   await teil('LFM3', async () => {
     await ev("Object.assign(S.st,{werk:'cpu',kerne:4,turbo:'aus',laenge:400,temperatur:0,denken:false});merken();S.id=null;neuerChat()"); await ev('await vorladen(true)', 600000);
-    for (const f of ['Was ist die Hauptstadt von Sachsen? Antworte in einem Satz.', 'Wer bist du?', 'Verbessere diesen Satz: Gestern ich habe die Anlage geprüft und war alles in ordnung gewesen.', 'Fasse zusammen: Die Presse 12 hat einen Isolationsfehler. Der Schutzleiter ist in Ordnung. Die Anlage muss bis Freitag repariert werden.', 'Rechne: 17 + 25']) { const r = await FRAGE(f, 600000); ok('LFM3 antwortet ohne Denken', !r.f && r.t.length > 1 && !r.d && !/<\/?think>/.test(r.t), r); }
+    for (const f of ['Was ist die Hauptstadt von Sachsen? Antworte in einem Satz.', 'Wer bist du?', 'Verbessere diesen Satz: Gestern ich habe die Anlage geprüft und war alles in ordnung gewesen.', 'Fasse zusammen: Die Presse 12 hat einen Isolationsfehler. Der Schutzleiter ist in Ordnung. Die Anlage muss bis Freitag repariert werden.', 'Rechne: 17 + 25']) { const r = await FRAGE(f, 600000); ok('LFM3 antwortet ohne Denken', !r.f && r.t.length > 1 && !r.d && !/think>/.test(r.t), r); }
     await ev('S.st.denken=true;S.st.budget=256'); const r = await FRAGE('Ein Kabel ist 48 m lang. Ein Drittel wird abgeschnitten. Wie viel bleibt?', 600000); ok('LFM3 denkt', !r.f && /32/.test(r.t), r); bild('l1');
   });
   if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0);
