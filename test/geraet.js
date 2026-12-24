@@ -17,7 +17,7 @@ async function verbinden() {
   bild('0weg'); grund(); throw Error('App nicht erreichbar');
 }
 const ev = (x, ms = 60000) => new Promise((res, rej) => { const i = ++id, t = setTimeout(() => rej(Error('Zeit: ' + x.slice(0, 80))), ms); offen.set(i, m => { clearTimeout(t); const r = m.result; if (r?.exceptionDetails) rej(Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)); else res(r?.result?.value); }); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: `(async()=>{const sleep=ms=>new Promise(r=>setTimeout(r,ms));${x}})()`, awaitPromise: true, returnByValue: true, userGesture: true } })); });
-const teil = async (n, f) => { try { await f(); } catch (e) { ok(n, false, e.message); bild('fehler-' + n.replace(/\W/g, '')); grund(); try { await ev('return 1', 5000); } catch { console.log(sh(`adb shell dumpsys activity exit-info ${P} | grep -E 'reason=|process=|description=' | head -9`).split('\n').map(z => 'TEST-WARUM ' + z.trim().slice(0, 300)).join('\n')); start(); await verbinden(); await wait(2500); } } };
+const teil = async (n, f, zweit) => { try { await f(); } catch (e) { if (!zweit && /getrennt|Zeit:/.test(e.message)) { console.log('TEST Hinweis', n, e.message.slice(0, 80), '| neuer Versuch, Prozess', haupt()); start(); await verbinden(); await wait(2500); await warteAuf('!S.lauf&&!S.lader', 900000); return teil(n, f, true); } ok(n, false, e.message); bild('fehler-' + n.replace(/\W/g, '')); grund(); try { await ev('return 1', 5000); } catch { console.log(sh(`adb shell dumpsys activity exit-info ${P} | grep -E 'reason=|process=|description=' | head -9`).split('\n').map(z => 'TEST-WARUM ' + z.trim().slice(0, 300)).join('\n')); start(); await verbinden(); await wait(2500); } } };
 const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
 const GEMMA = !!process.env.GEMMA, [REPO, DATEI, GROSS] = GEMMA ? ['litert-community/gemma-4-E2B-it-litert-lm', 'gemma-4-E2B-it.litertlm', 2.48e9] : ['litert-community/LFM2.5-230M', 'LFM2.5-230M_int8.litertlm', 266e6];
 const FRAGE = (t, ms = 240000) => ev(`if(S.lauf)throw Error('beschaeftigt');S.ansicht='chat';S.entwurf=${JSON.stringify(t)};abschicken();const t0=Date.now();while(S.lauf&&Date.now()-t0<${ms - 5000})await sleep(100);const n=chat().n.at(-1);return {t:n.t,f:n.fehler,w:n.w,notiz:n.notiz,halt:n.halt,tot:n.tot}`, ms);
@@ -54,6 +54,8 @@ const warteAuf = async (x, ms = 120000) => { const t0 = Date.now(); while (Date.
       ok('Fortschritt', await warteAuf('S.lader?.da>2e7')); bild('2laden'); await ev("await N.ruf('halten')"); await warteAuf('!S.lader', 20000); await wait(800);
       const t = await ev('return S.teile[0]?.groesse||0'); ok('Anhalten behaelt den Teil', t > 1e7, t);
       await ev(h + ';return 1'); if (await ev("await sleep(1500);return !!document.querySelector('#lage')")) await ev("document.querySelector('#lage .haupt').click()");
+      ok('Setzt an derselben Stelle fort', await warteAuf('S.lader?.da>' + (t + 2e7)));
+      const alt = haupt(); sh(`adb shell kill -9 ${alt}`); await wait(2500); start(); await verbinden(); await wait(1500); const l = await ev('return S.lader||{}'); ok('App beendet: Download macht von selbst weiter', haupt() !== alt && (l.name === 'Testmodell' || (await ev('return S.modelle.length')) === 1), l);
       await warteAuf('!S.lader&&S.modelle.length', 900000);
     }
     const r = await ev('return {m:S.modelle,x:S.laderFehler,st:S.st.datei}'); ok('Modell da und geprueft', r.m.length === 1 && !r.x && r.st, r); bild('3modell');

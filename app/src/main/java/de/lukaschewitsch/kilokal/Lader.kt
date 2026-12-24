@@ -207,6 +207,7 @@ object Lader {
     private fun auftrag(c: Context, st: JSONObject, arbeit: (JSONObject) -> Unit): Boolean {
         synchronized(this) { if (aktiv != null) return false; aktiv = JSONObject(st.toString()) }
         stopp = false
+        if (st.has("repo")) offen(c).edit().putString("offen", st.toString()).apply()
         exec.execute {
             zeigen(st.put("v", "start"))
             try { arbeit(st); st.put("v", "fertig") }
@@ -215,9 +216,20 @@ object Lader {
                 else { Log.w(Motor.TAG, "Lader", e); st.put("v", "fehler").put("x", if (e is Hinweis) e.message else "Herunterladen fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName)) }
             }
             aktiv = null
+            offen(c).edit().remove("offen").apply()
             melden(JSONObject(st.toString()).put("t", "lader"))
         }
         return true
+    }
+
+    // Offener Download übersteht das Beenden der App
+    private fun offen(c: Context) = c.getSharedPreferences("lader", Context.MODE_PRIVATE)
+
+    /** Macht einen Download weiter, den Android mit der App beendet hat. Über Mobilfunk nur, wenn der Nutzer selbst tippt. */
+    fun fortsetzen(c: Context): Boolean {
+        val o = offen(c).getString("offen", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        if (aktiv != null || c.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) return false
+        return laden(c, o.getString("repo"), o.getString("pfad"), o.getString("name"))
     }
 
     fun stoppen() { stopp = true; val u = leitung; Thread { runCatching { u?.disconnect() } }.start() }

@@ -116,7 +116,7 @@ function antworten(c) {
   const stand = t => { phase = t; const s = $('#stand'); if (s) s.textContent = t; };
   const ende = () => { clearInterval(uhr); S.lauf = null; if (!a.t && !a.d && !a.fehler && !a.notiz) c.n.splice(c.n.indexOf(a), 1); sichern(c); if (S.ansicht === 'chat') zeichnen(); else kopf(); };
   auftragSenden({ op: 'chat', m: aufbau(), k, verlauf: verlauf(c, f), text: c.n[f].t }, (was, v) => {
-    if (was === 'stand') { stand(v.v === 'laedt' ? 'Modell wird geladen …' : 'Liest deine Nachricht …'); S.lauf.phase = v.v; if (v.v === 'laedt') { S.motor.datei = ''; kopf(); } }
+    if (was === 'stand') { stand(v.v === 'laedt' ? (modell()?.zwischen > 1e6 ? 'Modell wird geladen …' : 'Modell wird geladen, beim ersten Mal dauert das länger …') : 'Liest deine Nachricht …'); S.lauf.phase = v.v; if (v.v === 'laedt') { S.motor.datei = ''; kopf(); } }
     else if (was === 'geladen') stand('Modell ist bereit …');
     else if (was === 'notiz') { a.notiz = v.v; a.genau = v.d; zeichnen(); }
     else if (was === 'neu') { a.t = a.d = ''; a.notiz = v.v; a.genau = v.d; zeichnen(); }

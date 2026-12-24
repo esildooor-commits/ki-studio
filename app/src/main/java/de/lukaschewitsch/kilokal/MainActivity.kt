@@ -240,12 +240,12 @@ class MainActivity : Activity() {
     }
 
     private fun arbeit(op: String, m: JSONObject): Any = when (op) {
-        "start" -> JSONObject().also { Lader.aufraeumen(this) }.put("version", BuildConfig.VERSION_NAME).put("lader", Lader.aktiv ?: JSONObject.NULL).put("lage", lage())
+        "start" -> JSONObject().also { Lader.aufraeumen(this); if (Lader.fortsetzen(applicationContext)) ladeDienst() }.put("version", BuildConfig.VERSION_NAME).put("lader", Lader.aktiv ?: JSONObject.NULL).put("lage", lage())
         "lage" -> lage()
         "liste" -> JSONObject().put("modelle", Lader.liste(this)).put("teile", Lader.teile(this)).put("frei", Lader.frei(this)).put("zwischen", Ablage.groesse(File(filesDir, "zwischen")))
         "suchen" -> Lader.suchen()
         "dateien" -> Lader.dateien(m.getString("repo"))
-        "holen" -> { val ok = Lader.laden(applicationContext, m.getString("repo"), m.getString("datei"), m.getString("name")); if (ok) ui.post { fragen(); runCatching { startForegroundService(Intent(this, LadeDienst::class.java)) } }; ok }
+        "holen" -> { val ok = Lader.laden(applicationContext, m.getString("repo"), m.getString("datei"), m.getString("name")); if (ok) ladeDienst(); ok }
         "halten" -> { Lader.stoppen(); true }
         "loeschen" -> { Lader.loeschen(this, m.getString("datei")); true }
         "teilWeg" -> { Lader.teilLoeschen(this, m.getString("name")); true }
@@ -263,6 +263,8 @@ class MainActivity : Activity() {
             .put("drossel", if (Build.VERSION.SDK_INT >= 29) getSystemService(PowerManager::class.java).currentThermalStatus else 0)
     }
 
+    private fun ladeDienst() { ui.post { fragen(); runCatching { startForegroundService(Intent(this, LadeDienst::class.java)) } } }
+
     private fun datei(i: Intent, was: Int) = try { startActivityForResult(i, was) } catch (e: ActivityNotFoundException) { toast("Keine Dateiauswahl gefunden") }
 
     override fun onActivityResult(was: Int, ergebnis: Int, d: Intent?) {
@@ -276,7 +278,7 @@ class MainActivity : Activity() {
             if (name.endsWith(".json")) {
                 try { senden(JSONObject().put("t", "sicherung").put("v", contentResolver.openInputStream(u)!!.use { it.readBytes() }.toString(Charsets.UTF_8))) } catch (e: Exception) { toast("Datei nicht lesbar") }
             } else if (!Lader.uebernehmen(applicationContext, u, name, gross)) toast("Es wird gerade schon ein Modell heruntergeladen")
-            else ui.post { runCatching { startForegroundService(Intent(this, LadeDienst::class.java)) } }
+            else ladeDienst()
         }
     }
 
