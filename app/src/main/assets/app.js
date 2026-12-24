@@ -57,8 +57,8 @@ const info = d => S.info[d || S.st.datei];
 async function infoHolen(d) { if (!d || S.info[d]) return S.info[d]; try { S.info[d] = await motorFrage({ op: 'info', datei: d }); } catch (e) { S.info[d] = { fehler: e.message }; } return S.info[d]; }
 
 const EMPFOHLEN = [
-  { name: 'Gemma 4 E2B', repo: 'litert-community/gemma-4-E2B-it-litert-lm', datei: 'gemma-4-E2B-it.litertlm', groesse: 2.59e9, marke: 'Empfohlen', text: 'Der beste Kompromiss für dein Handy. Gutes Deutsch, kann nachdenken und hat den Turbo eingebaut.' },
-  { name: 'Gemma 4 E4B', repo: 'litert-community/gemma-4-E4B-it-litert-lm', datei: 'gemma-4-E4B-it.litertlm', groesse: 3.65e9, marke: 'Klüger, langsamer', text: 'Bessere Antworten, aber nur etwa halb so schnell. Braucht viel Arbeitsspeicher.' },
+  { name: 'Gemma 4 E2B', repo: 'litert-community/gemma-4-E2B-it-litert-lm', datei: 'gemma-4-E2B-it.litertlm', groesse: 2.48e9, marke: 'Empfohlen', text: 'Der beste Kompromiss für dein Handy. Gutes Deutsch, kann nachdenken und hat den Turbo eingebaut.' },
+  { name: 'Gemma 4 E4B', repo: 'litert-community/gemma-4-E4B-it-litert-lm', datei: 'gemma-4-E4B-it.litertlm', groesse: 3.49e9, marke: 'Klüger, langsamer', text: 'Bessere Antworten, aber nur etwa halb so schnell. Braucht viel Arbeitsspeicher.' },
   { name: 'LFM2.5 1.2B', repo: 'litert-community/LFM2.5-1.2B-Instruct', datei: 'LFM2.5-1.2B-Instruct_int8.litertlm', groesse: 1.25e9, marke: 'Klein und schnell', text: 'Für kurze Texte und einfache Fragen. Macht mehr Fehler als Gemma.' },
 ];
 
@@ -70,6 +70,7 @@ function motorSagt(m) {
   const v = m.v || {}, f = fragenOffen.get(m.i);
   if (m.a === 'tot') return motorTot(m);
   if (m.a === 'geladen') { S.motor = { ...v }; S.info[v.datei] ??= v.merkmale; kopf(); }
+  if (f && m.a === 'notiz') { S.notizVor = v; return; } // kam schon beim Vorladen, wird bei der nächsten Antwort gezeigt
   if (f) { if (m.a === 'fertig') { fragenOffen.delete(m.i); f[0](v); } else if (m.a === 'fehler' || m.a === 'abbruch') { fragenOffen.delete(m.i); f[1](new Error(v.x || 'Abgebrochen')); } return; }
   const L = S.lauf; if (!L || L.i !== m.i) return;
   L.sagt(m.a, v);
@@ -87,6 +88,8 @@ async function vorladen() {
 const auftragSenden = (o, sagt) => { const i = N.nr(); S.lauf = { i, sagt, art: o.op, t0: Date.now() }; N.senden({ ...o, t: 'motor', i }); };
 function stoppen() { if (!S.lauf) return; S.lauf.stoppt = true; N.senden({ t: 'motor', op: 'stopp', i: 0 }); if (S.lauf.stand) S.lauf.stand('Wird gestoppt …'); fussChat(); }
 function entladen() { if (S.lauf) return toast('Bitte zuerst stoppen.'); N.senden({ t: 'motor', op: 'ende', i: 0 }); }
+/** Erst wenn der Rechenteil wirklich beendet ist, gibt Android die gelöschten Dateien frei */
+async function motorAus() { if (!S.motor.datei) return; entladen(); for (let k = 0; k < 40 && S.motor.datei; k++) await new Promise(r => setTimeout(r, 100)); }
 
 /* ===== Chat ===== */
 function neuerChat() { const c = chat(); if (c && !c.n.length) { S.ansicht = 'chat'; return zeichnen(); } const x = { id: uid(), titel: 'Neuer Chat', ts: Date.now(), n: [] }; S.chats.unshift(x); S.id = x.id; S.ansicht = 'chat'; S.fest = true; zeichnen(); }
@@ -107,6 +110,7 @@ function abschicken() {
 function antworten(c) {
   if (ohneModell()) return;
   const f = c.n.length - 1, st = S.st, a = { r: 'm', t: '', d: '', ts: Date.now(), m: modell().name }; c.n.push(a);
+  if (S.notizVor) { a.notiz = S.notizVor.v; a.genau = S.notizVor.d; S.notizVor = null; }
   const k = { rolle: st.rolle, temperatur: st.temperatur, topK: st.topK, topP: st.topP, seed: st.seed, laenge: st.laenge, strafe: st.strafe, denken: st.denken, budget: st.budget };
   let uhr = 0, phase = S.vor ? 'Modell wird geladen …' : 'Startet …'; const el = () => $('#live');
   const stand = t => { phase = t; const s = $('#stand'); if (s) s.textContent = t; };
@@ -114,8 +118,8 @@ function antworten(c) {
   auftragSenden({ op: 'chat', m: aufbau(), k, verlauf: verlauf(c, f), text: c.n[f].t }, (was, v) => {
     if (was === 'stand') { stand(v.v === 'laedt' ? 'Modell wird geladen …' : 'Liest deine Nachricht …'); S.lauf.phase = v.v; if (v.v === 'laedt') { S.motor.datei = ''; kopf(); } }
     else if (was === 'geladen') stand('Modell ist bereit …');
-    else if (was === 'notiz') { a.notiz = v.v; zeichnen(); }
-    else if (was === 'neu') { a.t = a.d = ''; a.notiz = v.v; zeichnen(); }
+    else if (was === 'notiz') { a.notiz = v.v; a.genau = v.d; zeichnen(); }
+    else if (was === 'neu') { a.t = a.d = ''; a.notiz = v.v; a.genau = v.d; zeichnen(); }
     else if (was === 'text') {
       a.t += v.v || ''; a.d += v.d || ''; const e = el(); if (!e || S.id !== c.id) return;
       $('#stand')?.remove(); if (v.v) e.querySelector('.roh').append(v.v); if (v.d) { const d = e.querySelector('.denk'); d.hidden = false; d.querySelector('div').append(v.d); }
@@ -123,7 +127,7 @@ function antworten(c) {
     }
     else if (was === 'fertig') { a.w = v; if (!a.t && !a.d) a.fehler = 'Das Modell hat nichts geantwortet. Versuche es noch einmal oder formuliere anders.'; S.motor.belegt = v.belegt; ende(); }
     else if (was === 'abbruch') { a.halt = true; ende(); }
-    else if (was === 'fehler') { a.fehler = v.x; ende(); }
+    else if (was === 'fehler') { a.fehler = v.x; a.genau = v.d; ende(); }
     else if (was === 'tot') { if (v.gewollt) a.halt = true; else { a.fehler = totText(v.grund); a.tot = true; } ende(); }
   });
   S.lauf.stand = stand; S.lauf.chat = c.id; zeichnen();
@@ -137,8 +141,9 @@ function nachricht(c, n, i) {
   const letzte = i === c.n.length - 1, live = letzte && S.lauf?.chat === c.id;
   if (n.r === 'u') return h('div', { class: 'n u' }, h('div', { class: 'blase' }, n.t), h('div', { class: 'taten' }, ib('kopie', 'Kopieren', () => kopieren(n.t)), S.lauf ? null : ib('stift', 'Bearbeiten', async () => { if (i < c.n.length - 2 && !(await fragen('Nachricht bearbeiten?', 'Alles, was danach kommt, wird entfernt.', 'Bearbeiten'))) return; c.n.length = i; S.entwurf = n.t; await sichern(c); zeichnen(); $('#eingabe textarea')?.focus(); })), letzte && !S.lauf ? kn('Antwort holen', () => antworten(c), 'klein') : null);
   const denk = h('details', { class: 'denk' }, h('summary', null, 'Denkprozess'), h('div', null, n.d || '')); denk.hidden = !n.d;
-  const fehl = n.fehler ? h('div', { class: 'fehl' }, h('div', null, n.fehler), letzte && !S.lauf ? h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Noch einmal', () => nochmal(c), 'klein'), S.st.werk === 'gpu' && S.st.turbo !== 'aus' && n.tot ? kn('Ohne Turbo', () => { S.st.turbo = 'aus'; merken(); nochmal(c); }, 'klein') : null, S.st.werk === 'gpu' ? kn('Mit Prozessor', () => { S.st.werk = 'cpu'; merken(); nochmal(c); }, 'klein') : null) : null) : null;
-  return h('div', { class: 'n m', id: live ? 'live' : null }, n.notiz ? h('div', { class: 'notiz' }, n.notiz) : null, denk,
+  const genau = n.genau ? h('details', { class: 'genau' }, h('summary', null, 'Einzelheiten'), n.genau) : null;
+  const fehl = n.fehler ? h('div', { class: 'fehl' }, h('div', null, n.fehler), genau, letzte && !S.lauf ? h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Noch einmal', () => nochmal(c), 'klein'), S.st.werk === 'gpu' && S.st.turbo !== 'aus' && n.tot ? kn('Ohne Turbo', () => { S.st.turbo = 'aus'; merken(); nochmal(c); }, 'klein') : null, S.st.werk === 'gpu' ? kn('Mit Prozessor', () => { S.st.werk = 'cpu'; merken(); nochmal(c); }, 'klein') : null) : null) : null;
+  return h('div', { class: 'n m', id: live ? 'live' : null }, n.notiz ? h('div', { class: 'notiz' }, n.notiz, n.fehler ? null : genau) : null, denk,
     live ? h('div', null, h('div', { class: 'roh' }, n.t), n.t || n.d ? null : h('div', { class: 'stand', id: 'stand' }, S.vor ? 'Modell wird geladen …' : 'Startet …')) : h('div', { class: 'md', html: md(n.t) }), fehl,
     live ? null : [n.w ? h('button', { class: 'werte', onclick: () => werteBlatt(n) }, kurz(n.w) + (n.halt ? ' · gestoppt' : '')) : n.halt ? h('div', { class: 'werte' }, 'Gestoppt') : null,
       n.w?.weg ? h('div', { class: 'kl dim' }, `${n.w.weg} ältere Nachrichten passten nicht mehr ins Kontextfenster.`) : null,
@@ -252,7 +257,7 @@ function seiteModelle() {
   const da = new Set(S.modelle.map(m => m.datei.split('/').pop())), teil = d => S.teile.find(t => t.name === d);
   const eigene = S.modelle.map(m => { const i = S.info[m.datei]; return h('div', { class: 'karte' + (m.datei === S.st.datei ? ' an' : '') }, h('div', { class: 'reihe' }, h('b', { class: 'dehn' }, m.name), m.datei === S.st.datei ? h('span', { class: 'marke b' }, 'In Benutzung') : null),
     h('p', { class: 'kl dim' }, gross(m.groesse) + (m.zwischen > 1e6 ? ' + ' + gross(m.zwischen) + ' Zwischenspeicher' : '') + (i && !i.fehler ? [i.maxKontext ? ' · Kontext bis ' + zahl(i.maxKontext) : '', i.turbo ? ' · Turbo' : '', i.denken ? ' · Denken' : ''].join('') : i?.fehler ? ' · nicht lesbar' : '')),
-    h('div', { class: 'reihe' }, m.datei === S.st.datei ? null : kn('Benutzen', () => benutzen(m), 'klein haupt'), kn('Löschen', async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (!(await fragen('Modell löschen?', `${m.name} (${gross(m.groesse)}) wird vom Handy gelöscht. Du kannst es später neu herunterladen.`, 'Löschen'))) return; if (S.motor.datei === m.datei) entladen(); await N.ruf('loeschen', { datei: m.datei }); delete S.info[m.datei]; await auffrischen(); zeichnen(); }, 'klein rot'))); });
+    h('div', { class: 'reihe' }, m.datei === S.st.datei ? null : kn('Benutzen', () => benutzen(m), 'klein haupt'), kn('Löschen', async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (!(await fragen('Modell löschen?', `${m.name} (${gross(m.groesse)}) wird vom Handy gelöscht. Du kannst es später neu herunterladen.`, 'Löschen'))) return; if (S.motor.datei === m.datei) await motorAus(); await N.ruf('loeschen', { datei: m.datei }); delete S.info[m.datei]; await auffrischen(); zeichnen(); }, 'klein rot'))); });
   const vor = EMPFOHLEN.filter(e => !da.has(e.datei) && S.lader?.name !== e.name).map(e => { const t = teil(e.datei); return h('div', { class: 'karte' }, h('div', { class: 'reihe' }, h('b', { class: 'dehn' }, e.name), h('span', { class: 'marke' + (e.marke === 'Empfohlen' ? ' b' : '') }, e.marke)), h('p', { class: 'kl dim' }, e.text), h('div', { class: 'reihe' }, kn((t ? 'Weiter herunterladen' : 'Herunterladen') + ' (' + gross(e.groesse - (t?.groesse || 0)) + ')', () => holen(e.repo, e.datei, e.name, e.groesse), 'klein' + (S.modelle.length || S.lader || e.marke !== 'Empfohlen' ? '' : ' haupt')), t ? kn('Angefangenes löschen', async () => { await N.ruf('teilWeg', { name: t.name }); await auffrischen(); zeichnen(); }, 'klein') : null)); });
   const fremd = S.teile.filter(t => !EMPFOHLEN.some(e => e.datei === t.name) && !S.lader);
   return h('div', { class: 'seite' }, S.lader ? laderKarte() : null, S.laderFehler ? h('div', { class: 'fehl' }, S.laderFehler) : null,
@@ -260,7 +265,7 @@ function seiteModelle() {
     vor.length ? [h('h3', { class: 'abschn' }, 'Zum Herunterladen'), vor] : null,
     fremd.map(t => h('div', { class: 'karte' }, h('b', null, t.name), h('p', { class: 'kl dim' }, gross(t.groesse) + ' angefangen'), kn('Löschen', async () => { await N.ruf('teilWeg', { name: t.name }); await auffrischen(); zeichnen(); }, 'klein rot'))),
     h('div', { class: 'reihe', style: { marginTop: '1rem' } }, kn('Mehr Modelle', mehrModelle), kn('Eigene Datei (.litertlm)', () => N.senden({ t: 'waehlen' }))),
-    h('p', { class: 'kl dim', style: { marginTop: '1.2rem' } }, `Frei: ${gross(S.frei)}. Beim ersten Start legt jedes Modell einen Zwischenspeicher an, damit es später schneller lädt.`), S.zwischen > 5e7 ? kn(`Zwischenspeicher leeren (${gross(S.zwischen)})`, async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (S.motor.datei) entladen(); await N.ruf('zwischenWeg'); await auffrischen(); zeichnen(); }, 'klein') : null);
+    h('p', { class: 'kl dim', style: { marginTop: '1.2rem' } }, `Frei: ${gross(S.frei)}. Beim ersten Start legt jedes Modell einen Zwischenspeicher an, damit es später schneller lädt.`), S.zwischen > 5e7 ? kn(`Zwischenspeicher leeren (${gross(S.zwischen)})`, async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); await motorAus(); await N.ruf('zwischenWeg'); await auffrischen(); zeichnen(); }, 'klein') : null);
 }
 async function mehrModelle() {
   const box = h('div', null, h('p', { class: 'dim' }, 'Liste wird geholt …')); blatt('Mehr Modelle', box);
@@ -273,7 +278,7 @@ async function modellDateien(m) {
   const box = h('div', null, h('p', { class: 'dim' }, 'Dateien werden geholt …')); blatt(m.name, box);
   try {
     const d = (await N.ruf('dateien', { repo: m.repo })).filter(f => m.dateien.includes(f.pfad));
-    box.replaceChildren(h('p', { class: 'kl dim' }, 'int4 ist kleiner, int8 meist etwas genauer.'), ...d.map(f => h('div', { class: 'karte' }, h('b', { style: { overflowWrap: 'anywhere' } }, f.pfad), h('p', { class: 'kl dim' }, gross(f.groesse)), kn('Herunterladen', () => holen(m.repo, f.pfad, f.pfad.split('/').pop().replace(/\.litertlm$/, ''), f.groesse), 'klein haupt'))));
+    box.replaceChildren(h('p', { class: 'kl dim' }, 'int4 ist kleiner, int8 meist etwas genauer.'), ...d.map(f => h('div', { class: 'karte' }, h('b', { style: { overflowWrap: 'anywhere' } }, f.pfad), h('p', { class: 'kl dim' }, gross(f.groesse) + (f.groesse > S.geraet.ram * 0.55 ? ' · wohl zu groß für dein Handy' : '')), kn('Herunterladen', () => holen(m.repo, f.pfad, f.pfad.split('/').pop().replace(/\.litertlm$/, ''), f.groesse), 'klein haupt'))));
   } catch (e) { box.replaceChildren(h('div', { class: 'fehl' }, e.message)); }
 }
 

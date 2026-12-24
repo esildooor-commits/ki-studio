@@ -83,7 +83,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
                 melden(i, "abbruch")
             } catch (e: Throwable) {
                 Log.w(TAG, op, e)
-                melden(i, "fehler", JSONObject().put("x", klartext(e)))
+                melden(i, "fehler", JSONObject().put("x", klartext(e)).put("d", technik(e)))
             } finally { fertig() }
         }
     }
@@ -94,12 +94,16 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
     private fun klartext(e: Throwable): String {
         if (e is Hinweis) return e.message!!
         if (e is OutOfMemoryError) return "Zu wenig Arbeitsspeicher."
-        val t = (e.message ?: e.javaClass.simpleName).replace(Regex("\\s+"), " ")
+        val t = technik(e)
         return when {
-            Regex("RESOURCE_EXHAUSTED|out of memory|CL_OUT_OF|CL_MEM", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "Zu wenig Speicher auf dem Grafikchip. Kleineres Kontextfenster, Turbo aus oder ein kleineres Modell hilft. ($t)"
-            else -> t
-        }.take(500)
+            Regex("RESOURCE_EXHAUSTED|out of memory|CL_OUT_OF|CL_MEM", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "Der Speicher reicht nicht. Ein kleineres Kontextfenster, Turbo aus oder ein kleineres Modell hilft."
+            "Failed to create engine" in t -> "Das Modell konnte nicht geladen werden."
+            else -> "Beim Rechnen ist ein Fehler aufgetreten."
+        }
     }
+
+    /** Die genaue Meldung für „Einzelheiten“ */
+    private fun technik(e: Throwable) = if (e is Hinweis) "" else (e.message ?: e.javaClass.simpleName).replace(Regex("\\s+"), " ").take(700)
 
     // ---------- Modell ----------
     fun info(datei: String): JSONObject = ModelInfo.from(datei).use { m ->
@@ -139,7 +143,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
             engine = starten(Backend.GPU(), turbo); aufGpu = true
         } catch (e: Throwable) {
             Log.w(TAG, "GPU", e)
-            melden(i, "notiz", JSONObject().put("v", "Der Grafikchip konnte dieses Modell nicht laden, es läuft auf dem Prozessor. (" + klartext(e).take(160) + ")"))
+            melden(i, "notiz", JSONObject().put("v", "Der Grafikchip konnte dieses Modell nicht laden. Es läuft jetzt auf dem Prozessor.").put("d", technik(e)))
             engine = starten(cpu, turbo); aufGpu = false
         } else { engine = starten(cpu, turbo); aufGpu = false }
         platz = tokens ?: hoechstens
@@ -171,7 +175,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
             // Manche Grafiktreiber verlieren nach einigen Fragen die Verbindung: Modell neu laden und die Frage noch einmal stellen
             Log.w(TAG, "GPU-Fehler, lade neu", e)
             entladen()
-            melden(i, "neu", JSONObject().put("v", "Der Grafikchip hat einen Fehler gemeldet. Das Modell wurde neu geladen."))
+            melden(i, "neu", JSONObject().put("v", "Der Grafikchip hat einen Fehler gemeldet. Das Modell wurde neu geladen.").put("d", technik(e)))
         }
     }
 

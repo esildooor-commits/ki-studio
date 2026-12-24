@@ -90,10 +90,12 @@ object Lader {
         val a = JSONArray()
         for (n in 0 until alle.length()) {
             val m = alle.getJSONObject(n); val id = m.getString("id")
-            if (Regex("embed|whisper|tts|asr|sam|clip|gecko", RegexOption.IGNORE_CASE).containsMatchIn(id.substringAfter('/')) || m.opt("gated").toString() !in listOf("false", "null")) continue
+            if (Regex("embed|whisper|tts|asr|sam|clip|gecko|parakeet|kokoro|phonon|moonshine|diffusion|function|mobile-actions", RegexOption.IGNORE_CASE).containsMatchIn(id.substringAfter('/')) || m.opt("gated").toString() !in listOf("false", "null")) continue
+            // Sprachausgabe, Spracherkennung und Ähnliches weglassen: Hier wird nur geschrieben
+            if (!Regex("|text-generation|image-text-to-text|any-to-any|video-text-to-text|audio-text-to-text").matches(m.optString("pipeline_tag").replace("null", ""))) continue
             val s = m.optJSONArray("siblings") ?: continue
             val d = (0 until s.length()).map { s.getJSONObject(it).getString("rfilename") }.filter { it.endsWith(".litertlm") && !chip.containsMatchIn(it) }
-            if (d.isNotEmpty()) a.put(JSONObject().put("repo", id).put("name", id.substringAfter('/')).put("stand", m.optString("lastModified").take(10)).put("ladungen", m.optLong("downloads")).put("dateien", JSONArray(d)))
+            if (d.isNotEmpty()) a.put(JSONObject().put("repo", id).put("name", id.substringAfter('/')).put("stand", m.optString("lastModified").take(10)).put("ladungen", m.optLong("downloads")).put("art", m.optString("pipeline_tag")).put("dateien", JSONArray(d)))
         }
         return a
     }
