@@ -117,7 +117,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         o.put("nurNpu", npu)
         if (m is ModelInfo.Llm) {
             val s = m.defaultSamplerParams()
-            o.put("chat", true).put("turbo", m.hasSpeculativeDecodingSupport()).put("denken", m.supportsThinking()).put("werkzeuge", m.supportsFunctionCalling())
+            o.put("chat", true).put("turbo", m.hasSpeculativeDecodingSupport()).put("denken", m.supportsThinking() || Regex("LFM3|Qwen3|granite-4\\.2", RegexOption.IGNORE_CASE).containsMatchIn(File(datei).name)).put("werkzeuge", m.supportsFunctionCalling())
             if (s.topK > 0) o.put("vorgabe", JSONObject().put("temperatur", zahl(s.temperature)).put("topK", s.topK).put("topP", zahl(s.topP)))
             m.inputModalities().let { o.put("bilder", it.vision).put("ton", it.audio).put("video", it.video) }
             if (o.optBoolean("bilder")) runCatching { o.put("bildMax", m.maxVisionTokenBudget()).put("bildStufen", JSONArray(m.visionSignatureSelection()?.toList() ?: emptyList<Int>())) }
@@ -142,7 +142,9 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         ExperimentalFlags.enableBenchmark = true // nur Zeitmarken, damit Tok/s genau stimmen
         // Die Teile für Bilder und Ton lädt LiteRT-LM erst beim ersten Bild. Ohne Bild im Chat bleiben sie ganz weg.
         val bilder = a.bild.isNotEmpty() && m.optBoolean("bilder"); val ton = a.ton && m.optBoolean("ton")
-        ExperimentalFlags.visualTokenBudget = if (bilder && a.budget > 0) a.budget else null
+        // Jede Modelldatei bietet nur bestimmte Stufen an. Eine höhere würde den Start abbrechen.
+        val stufen = m.optJSONArray("bildStufen")?.let { s -> List(s.length()) { s.getInt(it) } }.orEmpty()
+        ExperimentalFlags.visualTokenBudget = if (bilder && stufen.isNotEmpty()) stufen.filter { it <= a.budget }.maxOrNull() ?: stufen.min() else null
         fun starten(b: Backend, t: SpeculativeDecodingMode) = Engine(EngineConfig(modelPath = a.datei, backend = b,
             visionBackend = if (!bilder) null else if (a.bild == "gpu") Backend.GPU() else Backend.CPU(), audioBackend = if (ton) Backend.CPU() else null,
             maxNumTokens = tokens, cacheDir = Ablage.cacheTeil(ctx, a.datei, b is Backend.GPU, tokens).apply { mkdirs() }.path, speculativeDecodingConfig = SpeculativeDecodingConfig(t))).also { it.initialize() }
@@ -203,13 +205,19 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
     private inner class Beitrag(o: JSONObject, val rolle: String, val text: String) {
         val teile: List<JSONObject> = o.optJSONArray("a")?.let { a -> List(a.length()) { a.getJSONObject(it) } } ?: emptyList()
         val schluessel = rolle + text + teile.joinToString("") { "\u0000" + it.getString("datei") }
-        val kosten = schaetzen(text) + teile.sumOf { if (it.getString("art") == "bild") (geladen?.budget ?: 0).coerceAtLeast(256) + 4 else it.optInt("sek", 30) * 25 + 4 }
-        /** Erst Bild und Ton, dann die Frage: So hat Gemma es gelernt */
-        fun inhalt(): Contents {
-            val l = ArrayList<Content>(); var fehlt = 0
-            for (t in teile) { val f = Anhang.datei(ctx, t.getString("datei")); if (!f.isFile) fehlt++ else l.add(if (t.getString("art") == "bild") Content.ImageFile(f.path) else Content.AudioFile(f.path)) }
-            l.add(Content.Text(if (fehlt > 0) "[$fehlt Anhang nicht mehr vorhanden]\n$text" else text))
-            return Contents.of(l)
+        val kosten = schaetzen(text) + teile.sumOf { if (it.getString("art") == "bild") ((geladen?.budget ?: 0).coerceAtLeast(256) + 4) * (if (it.optBoolean("genau")) 5 else 1) else it.optInt("sek", 30) * 25 + 4 }
+        /** Erst die Bilder, dann die Frage, dann der Ton: So steht es in Googles Anleitung für Gemma 4 */
+        fun inhalt(tonVor: Boolean = false): Contents {
+            val bilder = ArrayList<Content>(); val ton = ArrayList<Content>(); var fehlt = 0
+            for (t in teile) {
+                val f = Anhang.datei(ctx, t.getString("datei"))
+                if (!f.isFile) { fehlt++; continue }
+                if (t.getString("art") != "bild") { ton.add(Content.AudioFile(f.path)); continue }
+                bilder.add(Content.ImageFile(f.path))
+                if (t.optBoolean("genau")) Anhang.kacheln(f).takeIf { it.isNotEmpty() }?.let { k -> bilder.add(Content.Text("Vergrößerte Ausschnitte desselben Bildes:")); k.forEach { bilder.add(Content.ImageFile(it.path)) } }
+            }
+            val frage = Content.Text(if (fehlt > 0) "[$fehlt Anhang nicht mehr vorhanden]\n$text" else text)
+            return Contents.of(bilder + if (tonVor) ton + frage else listOf(frage) + ton)
         }
     }
 
@@ -251,7 +259,7 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         val g = gespraech!!
         melden(i, "stand", JSONObject().put("v", if (frage.teile.isEmpty()) "liest" else "sieht"))
         val strafe = k.optDouble("strafe", 1.0).toFloat()
-        val e = lauf(g, frage.inhalt(), laenge, if (strafe > 1.001f) RepetitionPenaltyConfig(repetitionPenalty = strafe, windowSize = 256) else null, i)
+        val e = lauf(g, frage.inhalt(k.optBoolean("tonVor")), laenge, if (strafe > 1.001f) RepetitionPenaltyConfig(repetitionPenalty = strafe, windowSize = 256) else null, i)
         // Manche Modelle lassen das Ende ihres Denkprozesses im Text stehen
         val sauber = if ("</think>" in e.text) e.text.substringAfterLast("</think>").trimStart() else e.text
         gesehen = soll + frage.schluessel + ("m$sauber")

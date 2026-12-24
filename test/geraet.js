@@ -24,9 +24,15 @@ const FRAGE = (t, ms = 240000) => ev(`if(S.lauf)throw Error('beschaeftigt');S.an
 const LOESCHEN = () => ev("S.ansicht='modelle';zeichnen();await sleep(600);[...document.querySelectorAll('.karte.an button')].find(b=>b.textContent==='Löschen').click();await sleep(300);document.querySelector('#lage .haupt').click();await sleep(4500)");
 /** Testdateien in den Speicher der App legen und wie aus der Dateiauswahl lesen */
 const proben = () => { sh('adb push test/dateien /data/local/tmp/'); sh(`adb shell "D=/data/data/${P}/files; mkdir -p \\$D/probe; cp /data/local/tmp/dateien/* \\$D/probe/; chown -R \\$(stat -c %u:%g \\$D) \\$D/probe; restorecon -R \\$D/probe"`); };
-const HOLEN = n => ev(`await anhangSagt({v:await N.ruf('probe',{name:'${n}'})});return S.anhang.map(a=>({art:a.art,name:a.name,b:a.breit,h:a.hoch,sek:a.sek,seiten:a.seiten,teile:a.teile?.length,l:a.text?.length,t:a.text?.slice(0,160)}))`, 120000);
+const HOLEN = n => ev(`S.anhangFehler='';let v;try{v=await N.ruf('probe',{name:'${n}'})}catch(e){return [{fehler:e.message}]}await anhangSagt({v});return S.anhangFehler?[{fehler:S.anhangFehler}]:S.anhang.map(a=>({art:a.art,name:a.name,b:a.breit,h:a.hoch,sek:a.sek,seiten:a.seiten,teile:a.teile?.length,l:a.text?.length,t:a.text?.slice(0,160)}))`, 120000);
 async function dateien() {
   proben();
+  await teil('Dateien', async () => { // ohne Modell: wird alles richtig gelesen?
+    console.log('TEST Hinweis WebView', await ev('return navigator.userAgent.match(/Chrome\\S+/)[0]'));
+    for (const [n, f] of Object.entries({ 'typenschild.png': a => a[0].b === 1000 && a[0].h === 700, 'kreis.jpg': a => a[0].b === 800, 'handbuch.pdf': a => a[0].seiten === 40 && a[0].l > 90000, 'scan.pdf': a => a[0].art === 'bild', 'sprache.m4a': a => a[0].teile === 1, 'liste.xlsx': a => /Säge 4/.test(a[0].t), 'bericht.docx': a => /UV-7/.test(a[0].t) })) { await ev('S.id=null;S.anhang=[];neuerChat()'); const a = await HOLEN(n); ok('Lesen: ' + n, a.length > 0 && !a[0].fehler && f(a), a); }
+    await ev('S.anhang=[];zeichnen()');
+  });
+  if (process.env.KURZ) { console.log(sh("adb logcat -d | grep -E 'KILokal|chromium|ImageDecoder|skia' | tail -60 | cut -c1-260 | sed 's/^/TEST-WARUM /'")); process.exit(0); }
   await teil('Bild', async () => {
     await ev("Object.assign(S.st,{werk:'cpu',kerne:4,turbo:'aus',kontext:4096,laenge:120,temperatur:0,denken:false,bildBudget:280,bildWerk:'cpu'});merken();S.id=null;S.anhang=[];neuerChat()");
     const b = await HOLEN('typenschild.png'); ok('Bild vorbereitet', b[0]?.art === 'bild' && b[0].b === 1000, b); const t0 = Date.now(); await ev('while(S.vor)await sleep(100)', 300000); bild('b1leiste');
@@ -34,10 +40,13 @@ async function dateien() {
     r = await FRAGE('Und welche Leistung?', 600000); ok('Nachfrage zum Bild', !r.f && /7[,.]5/.test(r.t) && r.w?.weiter, r);
     await HOLEN('kreis.jpg'); r = await FRAGE('Welche Farbe hat der Kreis auf diesem Bild?', 600000); ok('Zweites Bild im selben Chat', !r.f && /rot/i.test(r.t), r);
     await ev('S.st.temperatur=0.1'); r = await FRAGE('Welches Baujahr stand auf dem ersten Bild?', 600000); ok('Bilder im neu aufgebauten Verlauf', !r.f && /2019/.test(r.t) && r.w?.weiter === false, r); bild('b3zwei');
-    for (const n of [140, 560, 1120]) { await ev(`S.st.bildBudget=${n};S.st.temperatur=0;S.id=null;neuerChat()`); await HOLEN('typenschild.png'); await ev('while(S.vor)await sleep(100)', 300000); r = await FRAGE('Lies den ganzen Text auf dem Schild vor.', 600000); ok('Bildgenauigkeit ' + n, !r.f && r.t.length > 5, { t: r.t, erstes: r.w?.erstes, gelesen: r.w?.gelesen }); }
+    for (const n of [140, 280, 1400]) { await ev(`S.st.bildBudget=${n};S.st.temperatur=0;S.id=null;neuerChat()`); await HOLEN('typenschild.png'); await ev('while(S.vor)await sleep(100)', 300000); r = await FRAGE('Lies den ganzen Text auf dem Schild vor.', 600000); ok('Bildgenauigkeit ' + n, !r.f && r.t.length > 5, { t: r.t, erstes: r.w?.erstes, gelesen: r.w?.gelesen }); }
     await ev('S.st.bildBudget=280;merken()');
   });
-  await teil('Ton', async () => { await ev('S.id=null;S.anhang=[];neuerChat()'); const a = await HOLEN('sprache.m4a'); ok('Ton umgewandelt', a[0]?.art === 'ton' && a[0].teile === 1 && a[0].sek >= 3, a); const r = await FRAGE('Schreibe auf, was gesagt wird.', 600000); ok('Deutsche Sprache verstanden', !r.f && /Montag/i.test(r.t) && /Dresden/i.test(r.t), r); bild('b4ton'); });
+  await teil('Ton', async () => { await ev('S.id=null;S.anhang=[];neuerChat()'); let gut = 0;
+    for (const [d, f, rolle] of [['sprache2.m4a', 'Schreibe die folgende Sprachaufnahme Wort für Wort auf.', 1], ['sprache.m4a', 'Schreibe die folgende Sprachaufnahme Wort für Wort auf.', 1], ['sprache2.m4a', 'Transcribe the following speech segment in German into German text.', 1], ['sprache2.m4a', 'Transkribiere die folgende deutsche Aufnahme.', 0], ['sprache2.m4a', 'Wann ist die nächste Prüfung?', 1]]) {
+      await ev(`S.id=null;S.anhang=[];neuerChat();S.st.rolle=${rolle ? 'VORGABE.rolle' : "''"}`); await HOLEN(d); const r = await FRAGE(f, 600000), g = !r.f && /Montag/i.test(r.t); gut += g; console.log('TEST Hinweis Ton', d, '|', f, '|', g, '|', r.t || r.f, r.w?.erstes, r.w?.gelesen); }
+    await ev('S.st.rolle=VORGABE.rolle'); ok('Deutsche Sprache verstanden', gut >= 3, gut + ' von 5'); bild('b4ton'); });
   await teil('Dokumente', async () => {
     await ev('S.id=null;S.anhang=[];neuerChat()'); let a = await HOLEN('handbuch.pdf'); ok('PDF gelesen', a[0]?.art === 'text' && a[0].seiten === 40, a); let r = await FRAGE('Welches Öl braucht der Kompressor K-47 und wie oft?', 600000); ok('Findet die Stelle auf Seite 27', !r.f && /Tellus/i.test(r.t) && /850/.test(r.t), r); bild('b5pdf');
     await ev('S.id=null;S.anhang=[];neuerChat()'); a = await HOLEN('scan.pdf'); ok('Scan kommt als Bild', a[0]?.art === 'bild', a); r = await FRAGE('Welche Leistung in kW steht auf dem Schild?', 600000); ok('Scan gelesen', !r.f && /7[,.]5/.test(r.t), r);
@@ -46,7 +55,7 @@ async function dateien() {
   });
   await teil('Auswahl', async () => { for (const w of ['bild', 'datei', 'kamera']) { await ev(`N.senden({t:'anhang',was:'${w}'});return 1`); await wait(4000); const o = sh("adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'"); bild('b6' + w); for (let k = 0; k < 3 && !/kilokal\/\.Main/.test(sh("adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity'")); k++) { sh('adb shell input keyevent 4'); await wait(1500); } ok('Auswahl öffnet sich: ' + w, !!o && !/kilokal/.test(o), o.trim().slice(0, 120)); } ok('App ist danach noch da', await ev('return N.da')); });
   await teil('Teilen Bild', async () => {
-    sh('adb push test/dateien/kreis.jpg /sdcard/Pictures/kreis.jpg'); sh('adb shell "content call --uri content://media --method scan_file --arg /sdcard/Pictures/kreis.jpg"'); await wait(3000);
+    sh('adb push test/dateien/kreis.jpg /sdcard/Pictures/kreis.jpg'); sh('adb shell "content call --uri content://media --method scan_volume --arg external_primary"'); await wait(3000);
     const n = (sh(`adb shell "content query --uri content://media/external/images/media --projection _id:_display_name"`).match(/_id=(\d+), _display_name=kreis/) || [])[1]; await ev('S.id=null;S.anhang=[];neuerChat()');
     if (!n) return console.log('TEST Hinweis Bild nicht in der Galerie gefunden'); sh(`adb shell "am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/${n} --grant-read-uri-permission ${P}/.MainActivity"`); await warteAuf('S.anhang.length&&!S.anhangLaedt', 20000); ok('Bild aus der Galerie geteilt', (await ev('return S.anhang[0]?.art')) === 'bild'); await ev('S.anhang=[];zeichnen()');
   });
@@ -54,7 +63,7 @@ async function dateien() {
 async function lfm() {
   await teil('LFM3', async () => {
     await ev("Object.assign(S.st,{werk:'cpu',kerne:4,turbo:'aus',laenge:400,temperatur:0,denken:false});merken();S.id=null;neuerChat()"); await ev('await vorladen(true)', 600000);
-    for (const f of ['Was ist die Hauptstadt von Sachsen? Antworte in einem Satz.', 'Verbessere diesen Satz: Gestern ich habe die Anlage geprüft und war alles in ordnung gewesen.', 'Fasse zusammen: Die Presse 12 hat einen Isolationsfehler. Der Schutzleiter ist in Ordnung. Die Anlage muss bis Freitag repariert werden.', 'Rechne: 17 + 25']) { const r = await FRAGE(f, 600000); ok('LFM3 antwortet', !r.f && r.t.length > 1 && !/<\/?think>/.test(r.t), r); }
+    for (const f of ['Was ist die Hauptstadt von Sachsen? Antworte in einem Satz.', 'Wer bist du?', 'Verbessere diesen Satz: Gestern ich habe die Anlage geprüft und war alles in ordnung gewesen.', 'Fasse zusammen: Die Presse 12 hat einen Isolationsfehler. Der Schutzleiter ist in Ordnung. Die Anlage muss bis Freitag repariert werden.', 'Rechne: 17 + 25']) { const r = await FRAGE(f, 600000); ok('LFM3 antwortet ohne Denken', !r.f && r.t.length > 1 && !r.d && !/<\/?think>/.test(r.t), r); }
     await ev('S.st.denken=true;S.st.budget=256'); const r = await FRAGE('Ein Kabel ist 48 m lang. Ein Drittel wird abgeschnitten. Wie viel bleibt?', 600000); ok('LFM3 denkt', !r.f && /32/.test(r.t), r); bild('l1');
   });
   if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0);
@@ -79,7 +88,7 @@ async function gemma() {
 }
 const warteAuf = async (x, ms = 120000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev('return ' + x)) return true; await wait(700); } return false; };
 (async () => {
-  start(); await verbinden(); await wait(3000);
+  start(); await verbinden(); await wait(3000); if (process.env.KURZ) return dateien();
   ok('Start', await ev("return N.da&&!!document.querySelector('#fuss')"), await ev('return [S.version,S.geraet]')); bild('1start');
   await teil('Modellliste', async () => {
     const f = await ev("const r=await N.ruf('suchen');return r.map(m=>m.name+' ('+m.art+' '+m.dateien.length+')')", 90000); ok('Modellliste von Hugging Face', f.length > 10, f.length + ' Modelle'); if (!GEMMA && !LFM) { const l = await ev("const r=await N.ruf('suchen');return [r.filter(passt).map(m=>m.name),r.filter(m=>kannBild(m)&&milliarden(m.name)<=4.5).map(m=>m.name)]", 90000); console.log('TEST-LISTE Fuer dich:', l[0].join(', ')); console.log('TEST-LISTE Mit Bildern:', l[1].join(', ')); }

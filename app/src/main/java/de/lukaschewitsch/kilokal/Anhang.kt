@@ -2,6 +2,7 @@ package de.lukaschewitsch.kilokal
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -74,7 +75,7 @@ object Anhang {
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val m = maxOf(i.size.width, i.size.height)
             if (m > SEITE_MAX) d.setTargetSize((i.size.width.toLong() * SEITE_MAX / m).toInt().coerceAtLeast(1), (i.size.height.toLong() * SEITE_MAX / m).toInt().coerceAtLeast(1))
-        } } catch (e: IOException) { throw Hinweis("Das Bild „${o.optString("name")}“ lässt sich nicht lesen.") }
+        } } catch (e: Exception) { android.util.Log.w(Motor.TAG, "Bild", e); throw Hinweis("Das Bild „${o.optString("name")}“ lässt sich nicht lesen.") }
         return ablegen(c, b, o)
     }
     fun kamera(c: Context, f: File): JSONObject = try { bild(c, ImageDecoder.createSource(f), JSONObject().put("name", "Foto")) } finally { f.delete() }
@@ -95,6 +96,20 @@ object Anhang {
         val z = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(z).apply { drawColor(Color.WHITE); drawBitmap(b, null, android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
         return z
+    }
+
+    /** Vier vergrößerte Ausschnitte mit etwas Überlappung, damit an den Schnittkanten keine Schrift verloren geht */
+    fun kacheln(f: File): List<File> {
+        val ziele = (0..3).map { File(f.path.removeSuffix(".jpg") + "-$it.jpg") }
+        if (ziele.all { it.isFile }) return ziele
+        val b = BitmapFactory.decodeFile(f.path) ?: return emptyList()
+        val w = b.width * 11 / 20; val h = b.height * 11 / 20
+        ziele.forEachIndexed { n, z ->
+            val t = Bitmap.createBitmap(b, if (n % 2 == 0) 0 else b.width - w, if (n < 2) 0 else b.height - h, w, h)
+            z.outputStream().use { t.compress(Bitmap.CompressFormat.JPEG, 92, it) }; if (t !== b) t.recycle()
+        }
+        b.recycle()
+        return ziele
     }
 
     /** Eingescannte PDFs haben keinen Text: Seiten als Bilder */
@@ -160,5 +175,5 @@ object Anhang {
     private fun kopf(n: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + n).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(n).array()
 
     /** Löscht alles, was in keinem Chat mehr vorkommt. Ganz neue Dateien bleiben, die sind vielleicht gerade erst dazugekommen. */
-    fun putzen(c: Context, behalten: Set<String>) { val alt = System.currentTimeMillis() - 120_000; ordner(c).listFiles()?.forEach { if (it.name !in behalten && it.lastModified() < alt) it.delete() } }
+    fun putzen(c: Context, behalten: Set<String>) { val alt = System.currentTimeMillis() - 120_000; ordner(c).listFiles()?.forEach { if (it.name.replace(Regex("-[0-3]\\.jpg$"), ".jpg") !in behalten && it.lastModified() < alt) it.delete() } }
 }

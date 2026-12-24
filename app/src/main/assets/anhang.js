@@ -10,7 +10,7 @@ function plusBlatt() {
   blatt('Hinzufügen', h('div', null, z('kamera', 'Foto aufnehmen', '', 'kamera'), z('bild', 'Bild aus der Galerie', '', 'bild'), z('datei', 'Datei', 'PDF, Word, Excel, PowerPoint, Text' + (i.ton ? ', Ton (bis 2 Minuten)' : ''), 'datei'),
     i.bilder === false ? h('div', { class: 'notiz' }, 'Dieses Modell kann keine Bilder ansehen, nur Text und Dokumente. Gemma 4 E2B und E4B können Bilder.') : i.bilder ? genauigkeit() : null));
 }
-const genauigkeit = () => wahl('bildBudget', 'Bildgenauigkeit', '„Genau“ hilft bei kleiner Schrift, zum Beispiel auf Typenschildern. Es dauert deutlich länger.', [[140, 'Schnell'], [280, 'Normal'], [1120, 'Genau']]);
+const genauigkeit = () => wahl('bildBudget', 'Bildgenauigkeit', '„Genau“ schickt zusätzlich vier vergrößerte Ausschnitte mit. Das hilft bei kleiner Schrift, dauert aber etwa fünfmal so lange.', [[140, 'Schnell'], [280, 'Normal'], [1400, 'Genau']]);
 
 /** Kommt von Android: start (wird gelesen), v (fertig), x (Fehler) */
 async function anhangSagt(m) {
@@ -19,12 +19,12 @@ async function anhangSagt(m) {
     if (m.x) throw new Error(m.x);
     if (m.v.art === 'pdf') await pdfLesen(m.v); else S.anhang.push(m.v);
     if (m.v.gekuerzt) toast('Von der Tondatei werden die ersten 2 Minuten benutzt.');
-  } catch (e) { toast(e.message || 'Die Datei lässt sich nicht lesen.'); }
+  } catch (e) { S.anhangFehler = e.message + (e.cause ? ' | ' + e.cause : ''); toast(e.message || 'Die Datei lässt sich nicht lesen.'); }
   S.anhangLaedt = Math.max(0, S.anhangLaedt - 1); if (S.ansicht === 'chat') fussChat(); vorladen();
 }
 async function pdfLesen(v) {
   const lib = await import('./pdf.js'); lib.GlobalWorkerOptions.workerSrc = 'pdf.worker.js';
-  let doc, auf; try { auf = lib.getDocument({ data: await (await fetch('/anhang/' + v.datei)).arrayBuffer(), useSystemFonts: false, verbosity: 0 }); doc = await auf.promise; } catch (e) { throw new Error(e?.name === 'PasswordException' ? 'Das PDF ist mit einem Passwort geschützt.' : 'Das PDF lässt sich nicht lesen.'); }
+  let doc, auf; try { auf = lib.getDocument({ data: await (await fetch('/anhang/' + v.datei)).arrayBuffer(), useSystemFonts: false, verbosity: 0 }); doc = await auf.promise; } catch (e) { throw new Error(e?.name === 'PasswordException' ? 'Das PDF ist mit einem Passwort geschützt.' : 'Das PDF lässt sich nicht lesen.', { cause: e }); }
   const n = Math.min(doc.numPages, 500), s = [];
   for (let k = 1; k <= n; k++) { const p = await doc.getPage(k); let t = ''; for (const x of (await p.getTextContent()).items) if (x.str != null) t += x.str + (x.hasEOL ? '\n' : ''); s.push(t.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim()); p.cleanup(); }
   const text = s.map((t, k) => (t ? `[Seite ${k + 1}]\n${t}` : '')).filter(Boolean).join('\n\n'), seiten = doc.numPages; await auf.destroy();
@@ -35,9 +35,9 @@ async function pdfLesen(v) {
 }
 
 /* ===== Was das Modell davon bekommt ===== */
-const medien = n => (n.a || []).flatMap(a => (a.art === 'bild' ? [{ art: 'bild', datei: a.datei }] : a.art === 'ton' ? a.teile.map(t => ({ art: 'ton', datei: t.datei, sek: t.sek })) : []));
+const medien = n => (n.a || []).flatMap(a => (a.art === 'bild' ? [{ art: 'bild', datei: a.datei, ...(a.genau ? { genau: true } : {}) }] : a.art === 'ton' ? a.teile.map(t => ({ art: 'ton', datei: t.datei, sek: t.sek })) : []));
 const texte = l => (l || []).filter(a => a.art === 'text');
-const medienTokens = l => medien({ a: l }).reduce((s, m) => s + (m.art === 'bild' ? S.st.bildBudget : m.sek * 25) + 8, 0);
+const medienTokens = l => medien({ a: l }).reduce((s, m) => s + (m.art === 'bild' ? (m.genau || S.st.bildBudget > 280 ? 1440 : S.st.bildBudget) : m.sek * 25) + 8, 0);
 const fenster = () => { const i = info() || {}; return i.dynamisch === false && i.maxKontext ? i.maxKontext : S.st.kontext; };
 /** So viele Zeichen Dokument passen neben Frage, Rolle und Antwort. Der Motor rechnet mit 3 Zeichen je Token, das ist vorsichtig. */
 const platzZeichen = (frage, l) => { const k = fenster(); return Math.max(500, (k - Math.max(64, Math.min(S.st.laenge, k / 4)) - S.st.rolle.length / 3 - medienTokens(l) - 150) * 3 - frage.length); };
@@ -86,7 +86,7 @@ function modellText(c, n) {
   }
   return aus + n.t;
 }
-const STANDARD = { bild: 'Beschreibe, was auf dem Bild zu sehen ist.', ton: 'Schreibe auf, was gesagt wird.', text: 'Fasse das Dokument kurz zusammen.' };
+const STANDARD = { bild: 'Beschreibe, was auf dem Bild zu sehen ist.', ton: 'Schreibe die folgende Sprachaufnahme Wort für Wort auf.', text: 'Fasse das Dokument kurz zusammen.' };
 
 /* ===== Anzeige ===== */
 const gross2 = a => (a.art === 'text' ? (a.seiten ? a.seiten + (a.seiten === 1 ? ' Seite' : ' Seiten') : zahl(a.text.length / 1000, a.text.length < 1e4 ? 1 : 0) + 'k Zeichen') + (a.teil < 1 ? ` · Auszug ${Math.max(1, Math.round(a.teil * 100))} %` : '') : a.art === 'ton' ? Math.floor(a.sek / 60) + ':' + String(a.sek % 60).padStart(2, '0') + ' min' : '');

@@ -77,7 +77,7 @@ const EMPFOHLEN = [
 const fragenOffen = new Map();
 /** Die Teile für Bilder und Ton werden nur geladen, wenn der Chat sie braucht */
 const braucht = art => [...(chat()?.n || []), { a: S.anhang }].some(n => n.a?.some(a => a.art === art));
-const aufbau = (a = {}) => ({ datei: S.st.datei, werk: S.st.werk, kerne: S.st.kerne, kontext: S.st.kontext, turbo: S.st.turbo, bild: braucht('bild') && info()?.bilder ? S.st.bildWerk : '', budget: S.st.bildBudget, ton: braucht('ton') && !!info()?.ton, ...a });
+const aufbau = (a = {}) => ({ datei: S.st.datei, werk: S.st.werk, kerne: S.st.kerne, kontext: S.st.kontext, turbo: S.st.turbo, bild: braucht('bild') && info()?.bilder ? S.st.bildWerk : '', budget: Math.min(280, S.st.bildBudget), ton: braucht('ton') && !!info()?.ton, ...a });
 function motorFrage(o) { return new Promise((r, x) => { const i = N.nr(); fragenOffen.set(i, [r, x]); N.senden({ ...o, t: 'motor', i }); }); }
 function motorSagt(m) {
   const v = m.v || {}, f = fragenOffen.get(m.i);
@@ -122,7 +122,7 @@ function abschicken() {
   if (i.bilder === false && l.some(a => a.art === 'bild')) return toast('Dieses Modell kann keine Bilder ansehen.');
   if (i.ton === false && l.some(a => a.art === 'ton')) return toast('Dieses Modell kann keinen Ton hören.');
   if (!chat()) neuerChat();
-  const c = chat(), n = { r: 'u', t, ts: Date.now() }; if (l.length) n.a = l;
+  const c = chat(), n = { r: 'u', t, ts: Date.now() }; if (l.length) n.a = l; for (const a of l) if (a.art === 'bild') a.genau = S.st.bildBudget > 280;
   const mt = modellText(c, n); if (mt !== t) n.mt = mt;
   c.n.push(n); if (c.n.length === 1 && !c.eigen) c.titel = (S.entwurf.trim() || l[0].name).replace(/\s+/g, ' ').slice(0, 60);
   S.entwurf = ''; S.anhang = []; S.fest = true; sichern(c); antworten(c);
@@ -303,18 +303,20 @@ function seiteModelle() {
     h('div', { class: 'reihe', style: { marginTop: '1rem' } }, kn('Mehr Modelle', mehrModelle), kn('Eigene Datei (.litertlm)', () => N.senden({ t: 'waehlen' }))),
     h('p', { class: 'kl dim', style: { marginTop: '1.2rem' } }, `Frei: ${gross(S.frei)}. Beim ersten Start legt jedes Modell einen Zwischenspeicher an, damit es später schneller lädt.`), S.zwischen > 5e7 ? kn(`Zwischenspeicher leeren (${gross(S.zwischen)})`, async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); await motorAus(); await N.ruf('zwischenWeg'); await auffrischen(); zeichnen(); }, 'klein') : null);
 }
-/* „Für dich“ heißt: läuft auf dem Handy, ist zum Chatten gedacht und kein Bastel- oder Fachmodell */
+/* Hinweise zu den Modellen, die für ein Handy mit 12 GB und deutsche Texte infrage kommen */
 const HINWEIS = { 'gemma-4-E2B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Die beste Wahl für den Alltag.', 'gemma-4-E4B-it-litert-lm': 'Bilder, Ton, gutes Deutsch. Klüger, aber langsamer.', 'LFM3-1.7B-LiteRT': 'Klein und neu, kann Deutsch. Gut zum Umschreiben, weiß aber wenig.', 'granite-4.2-3b': 'Stark bei Rechnen und Logik. Deutsch nur zweite Wahl, langsam.', 'Qwen3.5-2B': 'Allrounder für Text.', 'Qwen3.5-4B': 'Gute Testwerte, aber langsam und braucht viel Arbeitsspeicher.', 'Ministral-3-3B-Instruct-2512': 'Aus Frankreich, nur Text. Auf dem Prozessor langsam.', 'LFM3-VL-2B-LiteRT': 'Versteht Bilder, aber nur Englisch.', 'Xiaomi-OCR-0': 'Liest Text aus Dokumentfotos, nur Englisch und Chinesisch.' };
 const BESTE = { 'LFM3-1.7B-LiteRT': 'LFM3-1.7B_mixed_int4_ekv4096.litertlm', 'granite-4.2-3b': 'granite-4.2-3b_int4.litertlm', 'LFM3-VL-2B-LiteRT': 'LFM3-VL-2B_int4.litertlm', 'gemma-4-E2B-it-litert-lm': 'gemma-4-E2B-it.litertlm', 'gemma-4-E4B-it-litert-lm': 'gemma-4-E4B-it.litertlm' };
 const milliarden = n => { const m = /(?:^|[-_ ]E?)(\d+(?:\.\d+)?)([BM])(?![a-z])/i.exec(n); return m ? (m[2].toUpperCase() === 'M' ? m[1] / 1000 : +m[1]) : 0; };
 const kannBild = m => /image|video|any-to-any/.test(m.art) || /gemma-4-E\dB/.test(m.name);
-const passt = m => { const b = milliarden(m.name); return !!HINWEIS[m.name] || (b >= 0.8 && b <= 4.5 && !/base|[-_]jp|tensor|coder|extract|think|reason|r1-|proof|shield|decider|3d|exp$|swallow|sarashina|ocr|docling|sft|agents|weight-space|preview|jan-|deep|vibe|qwen2|olmo|smol|falcon|zamba|nanbeige4\.1|granite-(3|4\.0|4\.1)|spark-x2\.5|lfm2-|lfm2\.5|qwen3-|klm|g9v3/i.test(m.name)); };
+const FACH = /base|[-_]jp|tensor|coder|extract|think|reason|proof|shield|decider|3d|exp$|docling|cowork|preview|audio|omni/i;
+/** Bekannte gute Modelle und künftige Nachfolger derselben Familien in Handygröße */
+const passt = m => { const b = milliarden(m.name); return m.name in HINWEIS ? !/nur Englisch/.test(HINWEIS[m.name]) : /^(gemma-[5-9]|qwen([4-9]|3\.[6-9])|lfm[4-9]|ministral-[4-9]|granite-(4\.[3-9]|[5-9]))/i.test(m.name) && b >= 0.8 && b <= 4.5 && !FACH.test(m.name); };
 async function mehrModelle() {
   const box = h('div', null, h('p', { class: 'dim' }, 'Liste wird geholt …')); blatt('Mehr Modelle', box);
   try {
     S.fund ??= await N.ruf('suchen'); let art = S.mehrArt || 'dich', q = ''; const liste = h('div'), da = new Set(S.modelle.map(m => m.datei.split('/').pop()));
     const rang = m => (HINWEIS[m.name] ? Object.keys(HINWEIS).indexOf(m.name) - 100 : 0);
-    const male = () => { const l = S.fund.filter(m => m.name.toLowerCase().includes(q) && (q || art === 'alle' || (art === 'bild' ? kannBild(m) && milliarden(m.name) <= 4.5 : passt(m)))); if (art !== 'alle') l.sort((a, b) => rang(a) - rang(b) || b.stand.localeCompare(a.stand));
+    const male = () => { const l = S.fund.filter(m => m.name.toLowerCase().includes(q) && (q || art === 'alle' || (art === 'bild' ? kannBild(m) && (m.name in HINWEIS || (milliarden(m.name) >= 0.8 && milliarden(m.name) <= 4.5 && !FACH.test(m.name))) : passt(m)))); if (art !== 'alle') l.sort((a, b) => rang(a) - rang(b) || b.stand.localeCompare(a.stand));
       liste.replaceChildren(...(art === 'bild' && !q ? [h('p', { class: 'kl dim' }, 'Ein Zusatz ist nicht nötig: Gemma 4 E2B und E4B haben das Sehen schon eingebaut. Die anderen sind meist auf Englisch oder Chinesisch ausgelegt.')] : []), ...l.slice(0, 200).map(m => h('button', { class: 'zeile', onclick: () => modellDateien(m) }, h('span', { class: 'dehn' }, h('b', null, m.name), HINWEIS[m.name] ? h('span', { class: 'kl', style: { display: 'block' } }, HINWEIS[m.name]) : null, h('span', { class: 'kl dim' }, [m.dateien.some(d => da.has(d)) ? 'Auf dem Handy' : '', kannBild(m) ? 'Bilder' : '', 'Stand ' + m.stand.split('-').reverse().join('.')].filter(Boolean).join(' · '))), ic('ab', 16))), ...(l.length ? [] : [h('p', { class: 'dim' }, 'Nichts gefunden.')])); };
     const reiter = h('div', { class: 'wahl', role: 'group', 'aria-label': 'Auswahl' }, [['dich', 'Für dich'], ['bild', 'Mit Bildern'], ['alle', 'Alle']].map(([v, n]) => h('button', { class: art === v ? 'an' : '', onclick: e => { S.mehrArt = art = v; for (const x of reiter.children) x.classList.toggle('an', x === e.target); male(); } }, n)));
     box.replaceChildren(h('input', { class: 'inp', placeholder: 'Alle durchsuchen, z. B. qwen', 'aria-label': 'Suchen', oninput: e => { q = e.target.value.toLowerCase().trim(); male(); } }), reiter, liste); male();
