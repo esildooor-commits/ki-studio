@@ -15,13 +15,13 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.11.1' }
+        with: { gradle-version: '8.13' }
       - name: Oberfläche testen
         run: pip install -q playwright && CHROME=$(which google-chrome) BILDER=/tmp python3 test/oberflaeche.py | sed 's/^/TEST /'
       - name: Bauen
         env: { BUILD_NO: '${{ github.run_number }}' }
         run: |
-          gradle --no-daemon -q :app:assembleRelease :app:assemblePruefung
+          gradle --no-daemon -q --stacktrace :app:assembleRelease :app:assemblePruefung 2>&1 | tee bau.txt | grep -E '^e: |^w: |went wrong' -A12 | cut -c1-600 | head -60; grep -E 'Caused by|^Error|com.android.tools.r8' bau.txt | sort -u | head -20 | cut -c1-600 | sed 's/^/TEST /'
           mkdir -p out && cp app/build/outputs/apk/release/app-release-unsigned.apk out/unsigniert.apk && cp app/build/outputs/apk/pruefung/app-pruefung.apk out/pruefung.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/3[5-9].* | sort -V | tail -1); cp $BT/lib/apksigner.jar out/; ls -l out/*.apk | awk '{print "TEST Groesse", $9, $5}'; $BT/zipalign -c -P 16 4 out/unsigniert.apk && echo 'TEST ausgerichtet'
           $BT/aapt2 dump badging out/unsigniert.apk | grep -E '^package|permission|native' | sed 's/^/TEST /'; unzip -lv out/unsigniert.apk | grep '\.so$' | sed 's/^/TEST /'
