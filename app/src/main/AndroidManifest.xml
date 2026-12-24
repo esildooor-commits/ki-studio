@@ -20,14 +20,26 @@
             </intent-filter>
             <intent-filter android:label="KI Lokal">
                 <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
+                <data android:mimeType="text/*"/>
+                <data android:mimeType="image/*"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation"/>
             </intent-filter>
         </activity>
         <!-- Eigener Prozess: Stürzt ein Grafiktreiber ab, bleibt die App offen -->
         <service android:name=".MotorDienst" android:exported="false" android:process=":motor" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Berechnet die Antwort des KI-Modells auf dem Gerät, während die App im Hintergrund ist"/>
         </service>
+        <!-- Die Kamera-App legt das Foto hier ab -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.dateien" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/pfade"/>
+        </provider>
         <service android:name=".LadeDienst" android:exported="false" android:foregroundServiceType="dataSync"/>
     </application>
 </manifest>

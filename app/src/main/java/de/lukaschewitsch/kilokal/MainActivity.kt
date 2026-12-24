@@ -24,6 +24,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
@@ -36,6 +37,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
@@ -55,6 +57,8 @@ class MainActivity : Activity() {
     private var bereit = false
     private var geteilt: Intent? = null
     private var speichern: String? = null
+    private var kamera: File? = null
+    private val nachher = ArrayList<JSONObject>() // Anhänge, die kamen, bevor die Oberfläche fertig war
     private var ruheMin = 10
     /** App ist länger im Hintergrund: Speicher des Modells zurückgeben */
     private val schlafen = Runnable { if (!sichtbar && auftrag == 0 && motor != null) starten(JSONObject().put("op", "ende").put("i", 0)) }
@@ -112,7 +116,11 @@ class MainActivity : Activity() {
             if (!gebunden) gebunden = bindService(Intent(this, MotorDienst::class.java), draht, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
             return
         }
-        val n = Message.obtain(); n.replyTo = rueck; n.data = Bundle().apply { putString("j", o.toString()) }
+        val n = Message.obtain(); n.replyTo = rueck; n.data = Bundle().apply {
+            // Android begrenzt solche Nachrichten auf 1 MB. Lange Verläufe gehen deshalb als Datei hinüber.
+            val s = o.toString()
+            if (s.length < 100_000) putString("j", s) else putString("f", File(cacheDir, "auftrag-${o.optInt("i")}.json").apply { writeText(s) }.path)
+        }
         try { m.send(n) } catch (e: Exception) { Log.w(Motor.TAG, "Motor", e); wartend.add(o); tot() }
     }
 
@@ -172,7 +180,7 @@ class MainActivity : Activity() {
                 try { annehmen(JSONObject(m.data ?: "{}")) } catch (e: Exception) { Log.w(Motor.TAG, "Nachricht", e) }
             }
         }
-        val assets = WebViewAssetLoader.Builder().addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val assets = WebViewAssetLoader.Builder().addPathHandler("/anhang/", WebViewAssetLoader.InternalStoragePathHandler(this, Anhang.ordner(this))).addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this)).build()
         w.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = assets.shouldInterceptRequest(r.url)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
@@ -188,9 +196,11 @@ class MainActivity : Activity() {
         }
         Lader.melden = { o -> senden(o); if (o.optString("v") == "fertig" && !sichtbar) ui.post { hinweis("Das Modell ist heruntergeladen") } }
         geteilt = if (state == null) intent else null
+        kamera = state?.getString("kamera")?.let { File(it) }
         w.loadUrl("$QUELLE/index.html")
     }
 
+    override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); kamera?.let { o.putString("kamera", it.path) } }
     override fun onStart() { super.onStart(); sichtbar = true; ui.removeCallbacks(schlafen); getSystemService(NotificationManager::class.java).cancel(5); senden(JSONObject().put("t", "sichtbar").put("v", true)) }
     override fun onStop() { sichtbar = false; if (ruheMin > 0) ui.postDelayed(schlafen, ruheMin * 60_000L); senden(JSONObject().put("t", "sichtbar").put("v", false)); super.onStop() }
     override fun onDestroy() {
@@ -208,11 +218,46 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); geteilt = i; uebergeben() }
     private fun uebergeben() {
-        val i = geteilt ?: return
         if (!bereit) return
+        synchronized(nachher) { nachher.toList().also { nachher.clear() } }.forEach { senden(it) }
+        val i = geteilt ?: return
         geteilt = null
-        if (i.action == Intent.ACTION_SEND) i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { senden(JSONObject().put("t", "geteilt").put("v", it.toString().take(200_000))) }
+        if (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE) return
+        i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { senden(JSONObject().put("t", "geteilt").put("v", it.toString().take(200_000))) }
+        @Suppress("DEPRECATION") val u = if (i.action == Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri) else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        // Nur fremde Inhalte annehmen, nie Pfade in den eigenen Speicher
+        anhaengen(u.filter { it.scheme == "content" && it.authority != "$packageName.dateien" })
     }
+
+    // ---------- Anhänge ----------
+    private fun waehlen(was: String) {
+        val mehrere = Intent.EXTRA_ALLOW_MULTIPLE
+        when (was) {
+            "bild" -> datei(if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, ANHANG_MAX) else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*").putExtra(mehrere, true), ANHANG)
+            "datei" -> datei(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(mehrere, true), ANHANG)
+            "kamera" -> {
+                val f = Anhang.neu(this, "jpg"); kamera = f
+                val u = FileProvider.getUriForFile(this, "$packageName.dateien", f)
+                datei(Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", u) }, KAMERA)
+            }
+        }
+    }
+
+    private fun anhaengen(l: List<Uri>) {
+        if (l.isEmpty()) return
+        val u = l.take(ANHANG_MAX); if (l.size > u.size) toast("Höchstens $ANHANG_MAX Dateien auf einmal")
+        u.forEach { ausfuehren { Anhang.verarbeiten(applicationContext, it) } }
+    }
+
+    private fun ausfuehren(arbeit: () -> JSONObject) {
+        anhangSenden(JSONObject().put("t", "anhang").put("start", 1))
+        io.execute {
+            val o = JSONObject().put("t", "anhang")
+            try { o.put("v", arbeit()) } catch (e: Throwable) { Log.w(Motor.TAG, "Anhang", e); o.put("x", if (e is Hinweis) e.message else if (e is OutOfMemoryError) "Die Datei ist zu groß." else "Die Datei lässt sich nicht lesen.") }
+            anhangSenden(o)
+        }
+    }
+    private fun anhangSenden(o: JSONObject) { if (bereit) senden(o) else synchronized(nachher) { nachher.add(o) } }
 
     private fun toast(t: String) = ui.post { Toast.makeText(this, t, Toast.LENGTH_LONG).show() }
     private fun senden(o: JSONObject) { val s = o.toString(); ui.post { if (web != null) seite?.postMessage(s) } }
@@ -227,6 +272,7 @@ class MainActivity : Activity() {
             "kopieren" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KI Lokal", m.getString("v")))
             "teilen" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("v")), null))
             "sichern" -> { speichern = m.getString("v"); datei(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, m.getString("name")), SICHERN) }
+            "anhang" -> waehlen(m.getString("was"))
             "waehlen" -> datei(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), WAEHLEN)
             "ruf" -> {
                 val i = m.getInt("i")
@@ -250,6 +296,9 @@ class MainActivity : Activity() {
         "loeschen" -> { Lader.loeschen(this, m.getString("datei")); true }
         "teilWeg" -> { Lader.teilLoeschen(this, m.getString("name")); true }
         "zwischenWeg" -> { Lader.zwischenLoeschen(this); true }
+        "pdfBilder" -> Anhang.pdfBilder(this, m.getString("datei"), m.optInt("max", 4))
+        "anhangPutzen" -> { val b = m.getJSONArray("behalten"); Anhang.putzen(this, (0 until b.length()).map { b.getString(it) }.toSet()); true }
+        "probe" -> if (BuildConfig.PRUEFUNG) Anhang.verarbeiten(this, Uri.fromFile(File(filesDir, "probe/" + m.getString("name")))) else throw IllegalArgumentException(op)
         "mobil" -> getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
         else -> throw IllegalArgumentException(op)
     }
@@ -269,8 +318,10 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(was: Int, ergebnis: Int, d: Intent?) {
         super.onActivityResult(was, ergebnis, d)
-        val u: Uri = d?.data ?: return
+        if (was == KAMERA) { val f = kamera; kamera = null; if (f != null) { if (ergebnis == RESULT_OK && f.length() > 0) ausfuehren { Anhang.kamera(applicationContext, f) } else f.delete() }; return }
         if (ergebnis != RESULT_OK) return
+        if (was == ANHANG) { val c = d?.clipData; return anhaengen(if (c != null) (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } else listOfNotNull(d?.data)) }
+        val u: Uri = d?.data ?: return
         if (was == SICHERN) { val s = speichern ?: return; speichern = null; io.execute { try { contentResolver.openOutputStream(u, "wt")!!.use { it.write(s.toByteArray()) }; toast("Gespeichert") } catch (e: Exception) { toast("Speichern fehlgeschlagen") } } }
         if (was == WAEHLEN) io.execute {
             var name = "Modell"; var gross = 0L
@@ -291,5 +342,5 @@ class MainActivity : Activity() {
         } else { window.statusBarColor = c; window.navigationBarColor = c; @Suppress("DEPRECATION") run { wurzel.systemUiVisibility = if (dunkel) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR } }
     }
 
-    companion object { private const val QUELLE = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN; private const val SICHERN = 1; private const val WAEHLEN = 2 }
+    companion object { private const val QUELLE = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN; private const val SICHERN = 1; private const val WAEHLEN = 2; private const val ANHANG = 3; private const val KAMERA = 4; private const val ANHANG_MAX = 5 }
 }

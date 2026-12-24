@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'">
 <title>KI Lokal</title>
 <style>
 :root{--fs:16px;--ac:#2563eb;--ac2:#eaf1ff;--bg:#fff;--bg2:#f5f6f8;--bg3:#eceef2;--bd:#dfe2e8;--tx:#16181d;--tx2:#5c6370;--tx3:#868d9a;--rot:#b3261e;--rot2:#fdeceb;--gelb:#8a5a00;--gelb2:#fff4db;--gut:#1b7f4b}
@@ -79,10 +79,17 @@ input[type=range]{width:100%;accent-color:var(--ac);height:2.2rem;margin:.1rem 0
 .zeile{display:flex;align-items:center;gap:.6rem;width:100%;border:0;background:none;text-align:left;padding:.65rem .5rem;border-radius:.7rem;min-height:2.9rem}.zeile.an{background:var(--ac2)}
 .zeile .dehn b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .leer{margin:auto;text-align:center;padding:2rem 1.2rem;max-width:24rem}
-#toast{position:fixed;left:50%;top:4.8rem;box-shadow:0 2px 12px #0005;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:.55rem .95rem;border-radius:.8rem;font-size:.9rem;max-width:88vw;z-index:20}
+#toast{position:fixed;left:1rem;right:1rem;margin:0 auto;width:fit-content;top:4.8rem;box-shadow:0 2px 12px #0005;background:var(--tx);color:var(--bg);padding:.55rem .95rem;border-radius:.8rem;font-size:.9rem;max-width:88vw;z-index:20}
 .notiz,.fehl{overflow-wrap:anywhere}.genau{margin-top:.4rem;font-size:.8rem;opacity:.85}.genau summary{cursor:pointer;padding:.25rem 0}
+.leiste{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .45rem}.n.u .leiste{justify-content:flex-end}
+.chip{position:relative;display:flex;align-items:center;gap:.5rem;border:1px solid var(--bd);background:var(--bg2);border-radius:.8rem;padding:.45rem .7rem;max-width:16rem;min-height:3rem}.chip b{display:block;font-size:.86rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chip .kl{display:block}
+.chip.foto{padding:0;border:0;background:none}.bildkn{border:0;background:none;padding:0;display:block}.chip.foto img{display:block;height:4.6rem;max-width:9rem;object-fit:cover;border-radius:.8rem;border:1px solid var(--bd)}.n.u .chip.foto img{height:auto;width:auto;max-width:13rem;max-height:13rem}
+.chipweg{position:absolute;top:-.55rem;right:-.55rem;width:2rem;height:2rem;border:0;background:none;display:grid;place-items:center}.chipweg svg{background:var(--tx);color:var(--bg);border-radius:50%;padding:3px;width:20px;height:20px}
+.chip:not(.foto):has(.chipweg){padding-right:1.3rem}.vollbild{display:block;max-width:100%;max-height:74dvh;margin:auto;border-radius:.7rem}
+.gruppe{font-size:.8rem;color:var(--tx2);font-weight:600;margin:1rem 0 .2rem .5rem}.nadel{color:var(--ac)}.zeile.rot{color:var(--rot)}
+.modellzeile{flex-wrap:nowrap;gap:.3rem;border-radius:.7rem;padding-right:.5rem;margin:.15rem 0}.modellzeile.an{background:var(--ac2)}
 </style>
 </head>
 <body><div id="app"><div id="kopf"></div><div id="inhalt"></div><nav id="fuss"></nav></div>
-<script src="md.js"></script><script src="app.js"></script></body>
+<script src="md.js"></script><script src="anhang.js"></script><script src="app.js"></script></body>
 </html>

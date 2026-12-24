@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Process
 import android.util.Log
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
@@ -27,7 +28,7 @@ class MotorDienst : Service() {
 
     private val eingang = Messenger(Handler(Looper.getMainLooper()) { m ->
         m.replyTo?.let { an = it }
-        m.data?.getString("j")?.let { s ->
+        (m.data?.getString("j") ?: m.data?.getString("f")?.let { f -> File(f).let { d -> runCatching { d.readText() }.getOrNull().also { d.delete() } } })?.let { s ->
             val o = JSONObject(s)
             when (o.getString("op")) {
                 "ende" -> beenden()

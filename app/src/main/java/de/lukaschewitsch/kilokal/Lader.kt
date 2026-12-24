@@ -185,7 +185,7 @@ object Lader {
 
     /** Eigene Modelldatei vom Handy übernehmen */
     fun uebernehmen(c: Context, u: Uri, name: String, groesse: Long) = auftrag(c, JSONObject().put("name", name).put("gesamt", groesse)) { st ->
-        if (!name.endsWith(".litertlm")) throw Hinweis("Bitte eine Datei mit der Endung .litertlm wählen. GGUF-Dateien kommen in Stufe 2.")
+        if (!name.endsWith(".litertlm")) throw Hinweis("Bitte eine Datei mit der Endung .litertlm wählen. GGUF-Dateien kann die App noch nicht laden.")
         platz(c, groesse)
         val ziel = File(Ablage.modelle(c), name.replace(Regex("[^\\w.-]"), "_"))
         val teil = File(ziel.path + ".kopie")
