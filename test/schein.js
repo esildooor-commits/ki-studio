@@ -1,6 +1,6 @@
 // Nachgebautes Android für den Oberflächentest im Browser
 if (window === top) {
-  const LOG = window.__LOG = [], D = window.__D = { modelle: [], antwort: 'Das ist **fett**.\n\n1. Eins\n2. Zwei', takt: 15, tot: null, fehler: null, info: { chat: true, maxKontext: 32768, dynamisch: true, turbo: true, denken: true, werke: ['CPU', 'GPU'], vorgabe: { temperatur: 1, topK: 64, topP: 0.95 } } };
+  const LOG = window.__LOG = [], D = window.__D = { modelle: [], antwort: 'Das ist **fett**.\n\n1. Eins\n2. Zwei', takt: 15, tot: null, fehler: null, info: { chat: true, maxKontext: 4096, dynamisch: true, turbo: true, denken: true, werke: ['CPU', 'GPU'], vorgabe: { temperatur: 1, topK: 64, topP: 0.95 } } };
   let geladen = '', stopp = false; const warte = ms => new Promise(r => setTimeout(r, ms));
   const P = window.KIPort = { onmessage: null, async postMessage(s) {
     const m = JSON.parse(s); LOG.push(m); const re = o => setTimeout(() => P.onmessage({ data: JSON.stringify(o) }), 0), mo = (a, v = {}) => re({ t: 'motor', i: m.i, a, v });

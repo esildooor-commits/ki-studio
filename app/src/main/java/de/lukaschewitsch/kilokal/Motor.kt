@@ -131,8 +131,8 @@ class Motor(private val ctx: Context, private val senden: (JSONObject) -> Unit, 
         if (!m.optBoolean("chat")) throw Hinweis("Das ist kein Chat-Modell.")
         if (m.optBoolean("nurNpu")) throw Hinweis("Diese Datei ist nur für einen bestimmten KI-Chip gebaut und läuft hier nicht.")
         val hoechstens = m.optInt("maxKontext")
-        // Bei festen Modellen bestimmt die Datei die Größe
-        val tokens = if (m.optBoolean("dynamisch") || hoechstens <= 0) (if (hoechstens > 0) minOf(a.kontext, hoechstens) else a.kontext) else null
+        // Bei festen Modellen bestimmt die Datei die Größe. Bei den anderen nennt sie nur eine Voreinstellung, mehr ist erlaubt.
+        val tokens = if (m.optBoolean("dynamisch") || hoechstens <= 0) a.kontext else null
         val turbo = if (!m.optBoolean("turbo")) SpeculativeDecodingMode.OFF else when (a.turbo) { "an" -> SpeculativeDecodingMode.ON; "aus" -> SpeculativeDecodingMode.OFF; else -> SpeculativeDecodingMode.ADAPTIVE }
         val cache = Ablage.cache(ctx, a.datei).apply { mkdirs() }
         ExperimentalFlags.enableBenchmark = true // nur Zeitmarken, damit Tok/s genau stimmen

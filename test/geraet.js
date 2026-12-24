@@ -32,6 +32,9 @@ async function gemma() {
     await ev('S.st.denken=false'); r = await FRAGE('Danke! Und wie heißt der Fluss in Dresden?', 600000); ok('Danach ohne Denken', /Elbe/.test(r.t) && !(await ev('return chat().n.at(-1).d')), r);
     await ev('S.st.kontext=1024;S.st.laenge=64;neuerChat()'); r = await FRAGE('Nenne drei Farben.', 600000); ok('Kleineres Kontextfenster', r.w?.kontext === 1024 && !r.f, r);
   });
+  await teil('Gemma Kontext', async () => { // mehr als die voreingestellten 4.096 Tokens
+    await ev("S.st.kontext=8192;S.st.laenge=48;S.st.temperatur=0;neuerChat();const w=n=>Array.from({length:n},(_,i)=>'Verteiler '+(i+1)+' wurde besichtigt und gemessen, alles in Ordnung.').join(' ');chat().n.push({r:'u',t:'Merke dir das Codewort Bernsteinzimmer. '+w(260)},{r:'m',t:'Verstanden, ich habe mir das Codewort gemerkt.'});return 1");
+    const r = await FRAGE('Wie lautet das Codewort?', 900000); ok('Grosses Kontextfenster wird genutzt', !r.f && /Bernsteinzimmer/i.test(r.t) && r.w?.kontext === 8192 && r.w?.gelesen > 4300 && !r.w?.weg, r); });
   await teil('Gemma Tempo', async () => { await ev("S.arten=['cpu4','cput'];S.ansicht='tempo';zeichnen();testen();while(S.lauf)await sleep(300)", 1200000); const l = await ev('return S.messungen[0].l'); ok('Turbo laeuft', l?.length === 2 && l.every(x => x.schreibTempo > 0), l.map(x => [x.name, x.x, x.schreibTempo, x.leseTempo, x.probe])); await wait(400); bild('g3tempo'); });
   await teil('Gemma weg', async () => { const f = await ev('await auffrischen();return [S.frei,S.modelle[0].groesse,S.modelle[0].zwischen]'); await LOESCHEN(); const r = await ev('return [S.frei,S.modelle.length]'); ok('Loeschen gibt den Speicher frei', r[1] === 0 && r[0] - f[0] > f[1] * 0.95, { f, r }); });
   if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0);
@@ -66,7 +69,7 @@ const warteAuf = async (x, ms = 120000) => { const t0 = Date.now(); while (Date.
     await ev('nochmal(chat());while(S.lauf)await sleep(100)', 200000); ok('Neu antworten', (await ev('return chat().n.length')) === 6 && !!(await ev('return chat().n.at(-1).t')));
   });
   await teil('Stopp', async () => {
-    await ev("S.st.laenge=1024;neuerChat();S.entwurf='Count from 1 to 500, separated by commas.';abschicken();while(S.lauf&&!chat().n.at(-1).t)await sleep(50);await sleep(1200);stoppen();while(S.lauf)await sleep(50)", 200000);
+    await ev("S.st.laenge=1024;neuerChat();S.st.temperatur=0;S.entwurf='Write a long story about a train.';abschicken();while(S.lauf&&!chat().n.at(-1).t)await sleep(50);await sleep(1200);stoppen();while(S.lauf)await sleep(50)", 200000);
     const r = await ev('return chat().n.at(-1)'); ok('Stopp', r.halt && r.t.length > 5, r); await ev('S.st.laenge=64'); const q = await FRAGE('What is 2 + 2?'); ok('Danach geht es weiter', !q.f && q.t.length > 0, q);
   });
   await teil('Kontext', async () => {
