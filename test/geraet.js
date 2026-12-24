@@ -57,7 +57,7 @@ async function dateien() {
   await teil('Teilen Bild', async () => {
     sh('adb push test/dateien/kreis.jpg /sdcard/Pictures/kreis.jpg'); sh('adb shell "content call --uri content://media --method scan_volume --arg external_primary"'); await wait(3000);
     const n = (sh(`adb shell "content query --uri content://media/external/images/media --projection _id:_display_name"`).match(/_id=(\d+), _display_name=kreis/) || [])[1]; await ev('S.id=null;S.anhang=[];neuerChat()');
-    if (!n) return console.log('TEST Hinweis Bild nicht in der Galerie gefunden'); sh(`adb shell "am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/${n} --grant-read-uri-permission ${P}/.MainActivity"`); await warteAuf('S.anhang.length&&!S.anhangLaedt', 20000); ok('Bild aus der Galerie geteilt', (await ev('return S.anhang[0]?.art')) === 'bild'); await ev('S.anhang=[];zeichnen()');
+    if (!n) return console.log('TEST Hinweis Bild nicht in der Galerie gefunden'); sh(`adb shell "am start -W -a android.intent.action.SEND -t image/jpeg --eu android.intent.extra.STREAM content://media/external/images/media/${n} --grant-read-uri-permission ${P}/.MainActivity"`); await warteAuf('S.anhang.length&&!S.anhangLaedt', 20000); ok('Bild aus der Galerie geteilt', (await ev('return S.anhang[0]?.art')) === 'bild', [n, await ev('return S.anhangFehler'), sh("adb logcat -d -s KILokal | tail -4")]); await ev('S.anhang=[];zeichnen()');
   });
 }
 async function lfm() {
@@ -102,10 +102,12 @@ const warteAuf = async (x, ms = 120000) => { const t0 = Date.now(); while (Date.
       const t = await ev('return S.teile[0]?.groesse||0'); ok('Anhalten behaelt den Teil', t > 1e7, t);
       await ev(h + ';return 1'); if (await ev("await sleep(1500);return !!document.querySelector('#lage')")) await ev("document.querySelector('#lage .haupt').click()");
       ok('Setzt an derselben Stelle fort', await warteAuf('S.lader?.da>' + (t + 2e7)));
-      const alt = haupt(); sh(`adb shell kill -9 ${alt}`); await wait(2500); start(); await verbinden(); await wait(1500); const l = await ev('return S.lader||{}'); ok('App beendet: Download macht von selbst weiter', haupt() !== alt && (l.name === 'Testmodell' || (await ev('return S.modelle.length')) === 1), l);
+      const alt = haupt(); sh(`adb shell kill -9 ${alt}`); await wait(2500); start(); await verbinden(); await wait(1500); const l = await ev('return S.lader||{}');
+      if (await ev("return await N.ruf('mobil')")) { ok('App beendet: über Mobilfunk nie von selbst', !l.name, l); await ev(h + ';return 1'); await ev("await sleep(1500);document.querySelector('#lage .haupt')?.click()"); }
+      else ok('App beendet: Download macht von selbst weiter', haupt() !== alt && (l.name === 'Testmodell' || (await ev('return S.modelle.length')) === 1), l);
       await warteAuf('!S.lader&&S.modelle.length', 900000);
     }
-    const r = await ev('return {m:S.modelle,x:S.laderFehler,st:S.st.datei}'); ok('Modell da und geprueft', r.m.length === 1 && !r.x && r.st, r); bild('3modell');
+    const r = await ev('return {m:S.modelle,x:S.laderFehler,st:S.st.datei}'); ok('Modell da und geprueft', r.m.length === 1 && !r.x && r.st, r); bild('3modell'); if (!r.m.length) { grund(); console.log('TEST FEHLER Abbruch: kein Modell'); process.exit(1); }
   });
   await teil('Info', async () => ok('Merkmale lesbar', (await ev('return await infoHolen(S.st.datei)')).chat, await ev('return info()')));
   if (LFM) return lfm(); if (GEMMA) return gemma();
