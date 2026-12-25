@@ -19,6 +19,13 @@ function formel(tex, gross) {
   catch { const t = texText(tex); r = `<code class="tex">${esc(t.includes('\\') ? tex : t)}</code>`; }
   if (FORMELN.size > 400) FORMELN.clear(); FORMELN.set(k, r); return r;
 }
+/** Modelle packen Formeln gern in einen Block „latex“. Ganze LaTeX-Dokumente bleiben Programmcode. */
+function formelBlock(sprache, code) {
+  if (!/^(math|katex|latex|tex)$/i.test(sprache) && (sprache || !code.trim() || !code.trim().split('\n').every(l => !l.trim() || nackt(l)))) return null;
+  if (/\\(documentclass|usepackage|section|item|begin\{(document|itemize|enumerate|table|tabular|figure))/.test(code)) return null;
+  const rein = code.replace(/^\s*%.*$/gm, '').replace(/\$\$?|\\[[\]()]/g, '\n').trim(), l = rein.split(/\n+/).map(x => x.trim()).filter(Boolean); if (!l.length) return null;
+  const teile = /\\begin\{|\\\\/.test(rein) ? [rein.replace(/\n+/g, '\n')] : l, h = teile.map(x => formel(x, true)); return h.some(x => x.includes('class="tex"')) ? null : h.join('');
+}
 /** Formel als lesbarer Text, zum Beispiel R = U/I. Für Vorlesen und als Ersatz, wenn die Formel fehlerhaft ist. */
 function texText(t) {
   t = t.replace(/\\(?:left|right|big|Big|bigg|Bigg|displaystyle|limits|,|;|:|!)(?![A-Za-z])/g, ' ').replace(/\\(?:begin|end)\{[^}]*\}|\\\\|&/g, ' ').replace(/\{,\}/g, ',');
@@ -121,7 +128,7 @@ const EMOJI = /(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[\u{1F1
 function md(src, ohneEmojis) {
   const x = { bl: [], il: [] }, b = h => '\u0000' + (x.bl.push(h) - 1) + '\u0000', w = h => '\u0001' + (x.il.push(h) - 1) + '\u0001';
   let t = String(src || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0002]/g, ''); if (ohneEmojis) t = t.replace(EMOJI, '').replace(/([^\s|]) {2,}(?=\S)/g, '$1 ');
-  t = t.replace(/(^|\n)([ \t]*)(```+|~~~+)[ \t]*([^\n`]*)\n([\s\S]*?)(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g, (m, vor, ein, zaun, sprache, code) => { const s = sprache.trim().split(/\s/)[0]; if (ein) code = code.split('\n').map(l => kuerzen(l, ein.length)).join('\n'); return vor + ein + b(/^(math|katex)$/i.test(s) ? formel(code, true) : codeBlock(s, code)); });
+  t = t.replace(/(^|\n)([ \t]*)(```+|~~~+)[ \t]*([^\n`]*)\n([\s\S]*?)(?:\n[ \t]*\3[ \t]*(?=\n|$)|$)/g, (m, vor, ein, zaun, sprache, code) => { const s = sprache.trim().split(/\s/)[0]; if (ein) code = code.split('\n').map(l => kuerzen(l, ein.length)).join('\n'); return vor + ein + b(formelBlock(s, code) ?? codeBlock(s, code)); });
   t = t.replace(/(?<!`)(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (m, z, c) => w('<code>' + esc(z.length > 1 ? c.trim() : c) + '</code>'));
   const gross = (m, tex, o) => { const vor = t.slice(t.lastIndexOf('\n', o - 1) + 1, o), nl = t.indexOf('\n', o + m.length), nach = t.slice(o + m.length, nl < 0 ? undefined : nl); return !vor.trim() && !nach.trim().replace(/^[.,;]$/, '') ? b(formel(tex, true)) : w(formel(tex, !vor.includes('|') && !nach.includes('|') && !vor.trim())); };
   t = t.replace(/\$\$([\s\S]{1,4000}?)\$\$/g, (m, tex, o) => gross(m, tex, o)); t = t.replace(/\\\[([\s\S]{1,4000}?)\\\]/g, (m, tex, o) => gross(m, tex, o));

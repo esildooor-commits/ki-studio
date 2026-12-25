@@ -52,7 +52,7 @@ function sprechFormel(t) {
 }
 /** Antwort in Sätze zerlegen, die die Stimme nacheinander spricht */
 function sprechSaetze(md) {
-  const aus = []; let t = md.replace(/```[\s\S]*?(```|$)/g, '\n').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (m, a, b) => sprechFormel(a ?? b).replace(/\n/g, ' ')).replace(/\\\((.+?)\\\)/g, (m, a) => sprechFormel(a)).replace(/(?<![\\$\p{L}\d])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![\d$])/gu, (m, a) => (istFormel(a) ? sprechFormel(a) : m)).replace(/<br\s*\/?>/gi, ', ').replace(/<\/?(?:sub|sup|b|i|u|strong|em)>/gi, '');
+  const aus = []; let t = md.replace(/```(?:latex|tex|math)\n([\s\S]*?)```/gi, (m, f) => '$$' + f.replace(/\$+|\\[[\]]/g, '').trim() + '$$').replace(/```[\s\S]*?(```|$)/g, '\n').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (m, a, b) => sprechFormel(a ?? b).replace(/\n/g, ' ')).replace(/\\\((.+?)\\\)/g, (m, a) => sprechFormel(a)).replace(/(?<![\\$\p{L}\d])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![\d$])/gu, (m, a) => (istFormel(a) ? sprechFormel(a) : m)).replace(/<br\s*\/?>/gi, ', ').replace(/<\/?(?:sub|sup|b|i|u|strong|em)>/gi, '');
   for (let z of t.split('\n')) {
     if (/^\s*\|?[\s:|-]+\|?\s*$/.test(z)) continue; // Trennzeile einer Tabelle
     if (/^\s*\|/.test(z)) z = z.split('|').map(x => x.trim()).filter(Boolean).join(', ');
