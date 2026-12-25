@@ -95,8 +95,8 @@ function spracheSagt(m) {
 function tonSagt(i, a, v) {
   if (a === 'beginn') { S.tonLaeuft.push({ i, name: v.name, stand: 'Wartet …' }); S.ansicht = 'chat'; if (!chat()) neuerChat(); return zeichnen(); }
   const t = S.tonLaeuft.find(x => x.i === i); if (!t) return;
-  if (a === 'laedt') t.stand = 'Erkennung lädt …'; else if (a === 'fortschritt') t.stand = v.gesamt > 0 ? Math.min(99, Math.round(v.sek / v.gesamt * 100)) + ' % in Text umgewandelt' : dauer(v.sek) + ' umgewandelt';
-  if (a === 'laedt' || a === 'fortschritt') { const e = $(`[data-ton="${i}"]`); if (e) e.textContent = t.stand; return; }
+  if (a === 'laedt') t.stand = 'Erkennung lädt …'; else if (a === 'bereit') t.stand = 'Beginnt …'; else if (a === 'fortschritt') t.stand = v.gesamt > 0 ? Math.min(99, Math.round(v.sek / v.gesamt * 100)) + ' % in Text umgewandelt' : dauer(v.sek) + ' umgewandelt';
+  if (!['fertig', 'fehler', 'abbruch'].includes(a)) { const e = $(`[data-ton="${i}"]`); if (e) e.textContent = t.stand; return; }
   S.tonLaeuft = S.tonLaeuft.filter(x => x !== t);
   if (a === 'fertig') { if (v.text) S.anhang.push({ art: 'text', ton: true, name: t.name, text: korrigieren(v.text), sek: v.sek }); else toast(`In „${t.name}“ ist keine Sprache zu hören.`); }
   if (a === 'fehler') { S.anhangFehler = v.x; toast(v.x); }

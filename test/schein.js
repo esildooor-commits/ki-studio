@@ -18,7 +18,7 @@ if (window === top) {
       if (m.op === 'stopp') { D.halt = m.i; if (m.weg) sp('abbruch'); return; } if (m.op === 'ende') return; D.halt = 0;
       if (D.keinMikro) { D.keinMikro = false; return sp('fehler', { x: 'Zum Sprechen braucht KI Lokal die Mikrofon-Erlaubnis.', erlaubnis: true }); }
       if (m.op === 'sprich') { sp('laedt'); await warte(30); for (let k = 0; k < m.saetze.length && D.halt !== m.i; k++) { sp('spricht', { n: k }); await warte(D.satzMs || 40); } return sp('fertig'); }
-      sp('laedt'); sp('hoert'); let sek = 0; const uhr = setInterval(() => sp('pegel', { v: 0.3 + Math.random() * 0.6, sek: ++sek }), 40);
+      sp('laedt'); sp('hoert'); sp('bereit'); let sek = 0; const uhr = setInterval(() => sp('pegel', { v: 0.3 + Math.random() * 0.6, sek: ++sek }), 40);
       if (m.op === 'diktat') for (const s of D.diktat) { if (D.halt === m.i) break; const w = s.split(' '); sp('vorlaeufig', { v: w.slice(0, Math.ceil(w.length / 2)).join(' ') }); await warte(D.wortMs || 60); sp('satz', { v: s }); await warte(D.wortMs || 60); }
       while (D.halt !== m.i) await warte(10); clearInterval(uhr); sp('aus'); await warte(30); return sp('fertig', m.op === 'aufnahme' ? { text: D.text, sek: 75, datei: 'x.wav' } : { text: '', sek }); }
     if (m.t !== 'motor') return;
