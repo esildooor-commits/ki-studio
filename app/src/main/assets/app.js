@@ -18,6 +18,7 @@ const BILD = {
   chat: 'M4 5h16v11H9l-5 4z', box: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9', tempo: 'M4 18a8 8 0 1 1 16 0M12 18l4-6', regler: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', menu: 'M4 7h16M4 12h16M4 17h16', plus: 'M12 5v14M5 12h14',
   senden: 'M12 19V5M6 11l6-6 6 6', halt: 'M8 8h8v8H8z', kopie: 'M9 9h10v11H9zM5 15V4h10', teilen: 'M12 3v12M8 7l4-4 4 4M5 13v7h14v-7', neu: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', stift: 'M4 20l4-1L19 8l-3-3L5 16z', weg: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', zu: 'M6 6l12 12M18 6L6 18', lampe: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.6 1.100 1.400 1.100 2.200h5c0-.8.4-1.600 1.100-2.200A6 6 0 0 0 12 3z', ab: 'M6 9l6 6 6-6',
   kamera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z', bild: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 8.500v.01', datei: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5', ton: 'M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2', punkte: 'M12 5v.01M12 12v.01M12 19v.01', nadel: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
+  mikro: 'M12 3.500a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM6 11v.5a6 6 0 0 0 12 0V11M12 17.500V21M9 21h6', laut: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11', haken: 'M5 12.500l4.500 4.500L19 7.500', aufnahme: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
 };
 const ic = (n, g = 21) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: g, height: g, fill: n === 'halt' ? 'currentColor' : 'none', stroke: 'currentColor', 'stroke-width': n === 'punkte' ? 2.8 : 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', BILD[n]); s.append(p); return s; };
 /** Punkte sind Linien ohne Länge, deshalb dicker */
@@ -44,7 +45,7 @@ const eingeben = (t, wert, ja) => new Promise(res => {
 const N = (() => {
   let nr = 0; const warten = new Map(), P = window.KIPort;
   const senden = o => P?.postMessage(JSON.stringify(o));
-  if (P) P.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'ret') { const w = warten.get(m.i); warten.delete(m.i); if (w) m.x ? w[1](new Error(m.x)) : w[0](m.v); } else ({ motor: motorSagt, lader: laderSagt, anhang: anhangSagt, sichtbar: m => { S.sichtbar = m.v; if (m.v) { DB.schreiben('offen', null); zeichnen(); } }, geteilt: m => { S.ansicht = 'chat'; S.entwurf = m.v; zeichnen(); }, sicherung: m => einspielen(m.v) })[m.t]?.(m); };
+  if (P) P.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'ret') { const w = warten.get(m.i); warten.delete(m.i); if (w) m.x ? w[1](new Error(m.x)) : w[0](m.v); } else ({ motor: motorSagt, lader: laderSagt, anhang: anhangSagt, sprache: spracheSagt, sichtbar: m => { S.sichtbar = m.v; if (m.v) { DB.schreiben('offen', null); zeichnen(); } }, geteilt: m => { S.ansicht = 'chat'; S.entwurf = m.v; zeichnen(); }, sicherung: m => einspielen(m.v) })[m.t]?.(m); };
   return { da: !!P, senden, nr: () => ++nr, ruf: (op, a = {}) => new Promise((r, x) => { const i = ++nr; warten.set(i, [r, x]); senden({ ...a, t: 'ruf', op, i }); }) };
 })();
 
@@ -56,8 +57,9 @@ const DB = {
   lesen: k => DB.q(DB.s('kv').get(k)), schreiben: (k, v) => DB.q(DB.s('kv', 'readwrite').put(v, k)),
   chats: () => DB.q(DB.s('chats').getAll()), chat: c => DB.q(DB.s('chats', 'readwrite').put(c)), chatWeg: id => DB.q(DB.s('chats', 'readwrite').delete(id)), leeren: () => DB.q(DB.s('chats', 'readwrite').clear()),
 };
-const VORGABE = { datei: '', werk: 'cpu', turbo: 'aus', kontext: 4096, kerne: 4, bildWerk: 'cpu', bildBudget: 280, je: {}, temperatur: 0.7, topK: 40, topP: 0.95, laenge: 1024, strafe: 1, seed: 0, denken: false, budget: 512, rolle: 'Du bist ein hilfreicher Assistent. Antworte auf Deutsch, klar und kurz. Wenn du etwas nicht sicher weißt, sag das.', thema: 'auto', schrift: 16, ruhe: 10 };
-const S = { st: { ...VORGABE }, chats: [], id: null, ansicht: 'chat', entwurf: '', modelle: [], teile: [], frei: 0, zwischen: 0, lader: null, motor: { datei: '', gpu: false, kontext: 0, merkmale: {} }, lauf: null, messungen: [], geraet: {}, sichtbar: true, fest: true, info: {}, anhang: [], anhangLaedt: 0 };
+const VORGABE = { datei: '', werk: 'cpu', turbo: 'aus', kontext: 4096, kerne: 4, bildWerk: 'cpu', bildBudget: 280, je: {}, temperatur: 0.7, topK: 40, topP: 0.95, laenge: 1024, strafe: 1, seed: 0, denken: false, budget: 512, rolle: 'Du bist ein hilfreicher Assistent. Antworte auf Deutsch, klar und kurz. Wenn du etwas nicht sicher weißt, sag das.', thema: 'auto', schrift: 16, ruhe: 10,
+  worte: 'ACD = RCD\nDGU Vorschrift = DGUV Vorschrift\nTNC = TN-C\nTNS = TN-S\nTNCS = TN-C-S\nNotaus = Not-Aus', befehle: true, stimme: 2, sprechTempo: 1, autoLesen: false, tonWeg: 'text', sprachRuhe: 5 };
+const S = { st: { ...VORGABE }, chats: [], id: null, ansicht: 'chat', entwurf: '', modelle: [], teile: [], frei: 0, zwischen: 0, lader: null, motor: { datei: '', gpu: false, kontext: 0, merkmale: {} }, lauf: null, messungen: [], geraet: {}, sichtbar: true, fest: true, info: {}, anhang: [], anhangLaedt: 0, pakete: {}, hoert: null, tonLaeuft: [], liest: null };
 /** Motor-Einstellungen gelten je Modell: Beim Wechsel stellt sich die App von selbst um */
 const JE = ['werk', 'turbo', 'kontext', 'kerne', 'bildWerk'], nur = o => Object.fromEntries(JE.map(k => [k, o[k]]));
 const merken = () => { if (S.st.datei) S.st.je[S.st.datei] = nur(S.st); return DB.schreiben('st', S.st); };
@@ -116,8 +118,8 @@ function verlauf(c, bis) {
 }
 const ohneModell = () => { if (modell()) return false; S.ansicht = 'modelle'; zeichnen(); toast('Lade zuerst ein Modell herunter.'); return true; };
 function abschicken() {
-  const l = S.anhang, t = S.entwurf.trim() || STANDARD[l[0]?.art] || ''; if (!t || S.lauf) return;
-  if (S.anhangLaedt) return toast('Die Datei wird noch gelesen.');
+  const l = S.anhang, t = S.entwurf.trim() || STANDARD[l[0]?.ton ? 'abschrift' : l[0]?.art] || ''; if (!t || S.lauf || S.hoert) return;
+  if (S.anhangLaedt) return toast('Die Datei wird noch gelesen.'); if (S.tonLaeuft.length) return toast('Die Aufnahme wird noch in Text umgewandelt.'); still();
   if (ohneModell()) return; const i = info() || {};
   if (i.bilder === false && l.some(a => a.art === 'bild')) return toast('Dieses Modell kann keine Bilder ansehen.');
   if (i.ton === false && l.some(a => a.art === 'ton')) return toast('Dieses Modell kann keinen Ton hören.');
@@ -134,7 +136,7 @@ function antworten(c) {
   const k = { rolle: st.rolle, temperatur: st.temperatur, topK: st.topK, topP: st.topP, seed: st.seed, laenge: st.laenge, strafe: st.strafe, denken: st.denken, budget: st.budget };
   let uhr = 0, phase = S.vor ? 'Modell wird geladen …' : 'Startet …'; const el = () => $('#live');
   const stand = t => { phase = t; const s = $('#stand'); if (s) s.textContent = t; };
-  const ende = () => { clearInterval(uhr); S.lauf = null; if (!a.t && !a.d && !a.fehler && !a.notiz) c.n.splice(c.n.indexOf(a), 1); sichern(c); if (S.ansicht === 'chat') zeichnen(); else kopf(); };
+  const ende = () => { clearInterval(uhr); S.lauf = null; if (!a.t && !a.d && !a.fehler && !a.notiz) c.n.splice(c.n.indexOf(a), 1); sichern(c); if (S.ansicht === 'chat') zeichnen(); else kopf(); if (st.autoLesen && a.t && !a.fehler && !a.halt && S.id === c.id && paketDa('sprechen') && !S.hoert) vorlesen(a); };
   auftragSenden({ op: 'chat', m: aufbau(), k, verlauf: verlauf(c, f), text: c.n[f].mt ?? c.n[f].t, a: medien(c.n[f]) }, (was, v) => {
     if (was === 'stand') { stand(v.v === 'laedt' ? (modell()?.zwischen > 1e6 ? 'Modell wird geladen …' : 'Modell wird geladen, beim ersten Mal dauert das länger …') : v.v === 'sieht' ? 'Sieht sich deinen Anhang an …' : c.n[f].mt ? 'Liest das Dokument …' : 'Liest deine Nachricht …'); S.lauf.phase = v.v; if (v.v === 'laedt') { S.motor.datei = ''; kopf(); } }
     else if (was === 'geladen') stand('Modell ist bereit …');
@@ -168,7 +170,7 @@ function nachricht(c, n, i) {
     live ? null : [n.w ? h('button', { class: 'werte', onclick: () => werteBlatt(n) }, kurz(n.w) + (n.halt ? ' · gestoppt' : '')) : n.halt ? h('div', { class: 'werte' }, 'Gestoppt') : null,
       n.w?.weg ? h('div', { class: 'kl dim' }, `${n.w.weg} ältere Nachrichten passten nicht mehr ins Kontextfenster.`) : null,
       n.w?.ende === 'max_tokens' ? h('div', { class: 'kl dim' }, 'Abgeschnitten: Das Kontextfenster ist voll.') : n.w && n.w.geschrieben >= S.st.laenge ? h('div', { class: 'kl dim' }, 'Abgeschnitten: Die eingestellte Antwortlänge ist erreicht.') : null,
-      n.t ? h('div', { class: 'taten' }, ib('kopie', 'Kopieren', () => kopieren(n.t)), ib('teilen', 'Teilen', () => N.senden({ t: 'teilen', v: n.t })), letzte && !S.lauf ? ib('neu', 'Neu antworten', () => nochmal(c)) : null) : null]);
+      n.t ? h('div', { class: 'taten' }, ib('kopie', 'Kopieren', () => kopieren(n.t)), ib('teilen', 'Teilen', () => N.senden({ t: 'teilen', v: n.t })), lautBild(n), letzte && !S.lauf ? ib('neu', 'Neu antworten', () => nochmal(c)) : null) : null]);
 }
 const kurz = w => [w.schreibTempo ? tempo(w.schreibTempo) + ' Tok/s' : null, w.geschrieben ? zahl(w.geschrieben) + ' Tokens' : null, w.erstes >= 0 ? 'erstes Wort ' + sek(w.erstes) : null].filter(Boolean).join(' · ');
 const kopieren = t => { N.senden({ t: 'kopieren', v: t }); toast('Kopiert'); };
@@ -218,10 +220,10 @@ async function benutzen(m) {
 function fuss() { $('#fuss').replaceChildren(...[['chat', 'chat', 'Chat'], ['modelle', 'box', 'Modelle'], ['tempo', 'tempo', 'Tempo'], ['mehr', 'regler', 'Einstellungen']].map(([a, b, t]) => h('button', { class: S.ansicht === a ? 'an' : '', 'aria-current': S.ansicht === a ? 'page' : null, onclick: () => { S.ansicht = a; zeichnen(); } }, ic(b), t))); }
 function fussChat() {
   const e = $('#eingabe'); if (!e) return; const laeuft = !!S.lauf, i = info() || {};
-  const leer = () => (!S.entwurf.trim() && !S.anhang.length) || !!S.anhangLaedt, ta = h('textarea', { rows: 1, placeholder: 'Nachricht schreiben …', 'aria-label': 'Nachricht', value: S.entwurf, onfocus: vorladen, oninput: () => { S.entwurf = ta.value; hoch(); knopf.disabled = !S.lauf && leer(); } });
+  const leer = () => (!S.entwurf.trim() && !S.anhang.length) || !!S.anhangLaedt || !!S.tonLaeuft.length, ta = h('textarea', { rows: 1, readonly: S.hoert?.art === 'diktat', placeholder: 'Nachricht schreiben …', 'aria-label': 'Nachricht', value: S.entwurf, onfocus: vorladen, oninput: () => { S.entwurf = ta.value; hoch(); knopf.disabled = !S.lauf && leer(); } });
   const hoch = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, innerHeight * 0.35) + 'px'; };
   const knopf = h('button', { class: 'senden' + (laeuft ? ' halt' : ''), 'aria-label': laeuft ? 'Stoppen' : 'Senden', disabled: laeuft ? S.lauf.stoppt : leer(), onclick: () => (S.lauf ? stoppen() : abschicken()) }, ic(laeuft ? 'halt' : 'senden', 22));
-  e.replaceChildren(...[anhangLeiste()].flat(Infinity).filter(Boolean), h('div', { class: 'feld' }, ta, h('div', { class: 'reihe', style: { gap: '.15rem', flexWrap: 'nowrap', marginLeft: '-.45rem' } }, ib('plus', 'Bild oder Datei hinzufügen', plusBlatt), i.denken ? ib('lampe', S.st.denken ? 'Denken ist an' : 'Denken ist aus', () => { S.st.denken = !S.st.denken; merken(); toast(S.st.denken ? 'Denken an: gründlicher, aber langsamer' : 'Denken aus'); fussChat(); }, S.st.denken ? 'an' : '') : null, h('span', { class: 'dehn' }), knopf)));
+  e.replaceChildren(...[anhangLeiste()].flat(Infinity).filter(Boolean), h('div', { class: 'feld' }, ta, S.hoert ? hoerLeiste() : h('div', { class: 'reihe', style: { gap: '.15rem', flexWrap: 'nowrap', marginLeft: '-.45rem' } }, ib('plus', 'Bild oder Datei hinzufügen', plusBlatt), i.denken ? ib('lampe', S.st.denken ? 'Denken ist an' : 'Denken ist aus', () => { S.st.denken = !S.st.denken; merken(); toast(S.st.denken ? 'Denken an: gründlicher, aber langsamer' : 'Denken aus'); fussChat(); }, S.st.denken ? 'an' : '') : null, h('span', { class: 'dehn' }), ib('mikro', 'Diktieren', diktieren), knopf)));
   requestAnimationFrame(hoch);
 }
 
@@ -260,22 +262,23 @@ function seiteMehr() {
   const ta = h('textarea', { class: 'inp', 'aria-label': 'Rolle', value: S.st.rolle, onchange: () => { S.st.rolle = ta.value; merken(); } });
   return h('div', { class: 'seite' }, h('h3', { class: 'abschn' }, 'Motor' + (modell() ? ' für ' + modell().name : '')), h('p', { class: 'kl dim' }, 'Diese Werte merkt sich die App für jedes Modell einzeln.'), abschnittMotor(), h('h3', { class: 'abschn' }, 'Antwort'), stil(), abschnittAntwort(),
     h('h3', { class: 'abschn' }, 'Rolle'), h('p', { class: 'kl dim' }, 'Diese Anweisung bekommt das Modell vor jedem Chat.'), h('div', { class: 'reihe', style: { margin: '.5rem 0' } }, ROLLEN.map(([n, t]) => kn(n, () => { ta.value = S.st.rolle = t; merken(); }, 'klein'))), ta,
+    h('h3', { class: 'abschn' }, 'Sprache'), abschnittSprache(),
     h('h3', { class: 'abschn' }, 'App'), wahl('thema', 'Aussehen', null, [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']], aussehen), regler('schrift', 'Schriftgröße', null, 13, 24, 1, v => { document.documentElement.style.setProperty('--fs', v + 'px'); return v + ' px'; }),
     auswahl('ruhe', 'Arbeitsspeicher freigeben', 'Wann das Modell entladen wird, wenn du die App verlässt. Danach dauert der Start wieder länger.', [[1, 'Nach 1 Minute'], [10, 'Nach 10 Minuten'], [30, 'Nach 30 Minuten'], [0, 'Nie']], () => N.senden({ t: 'ruhe', v: S.st.ruhe })),
     h('h3', { class: 'abschn' }, 'Daten'), h('p', { class: 'kl dim' }, 'Chats und Modelle liegen nur auf diesem Handy. Beim Löschen der App sind sie weg. Modelle und Bilder sind nicht in der Sicherung.'),
     h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Sicherung speichern', () => N.senden({ t: 'sichern', name: 'KI-Lokal-' + new Date().toISOString().slice(0, 10) + '.json', v: JSON.stringify({ app: 'ki-lokal', st: { ...S.st, datei: '' }, chats: S.chats.filter(c => c.n.length) }) })), kn('Sicherung einspielen', () => N.senden({ t: 'waehlen' })), kn('Alle Chats löschen', async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (await fragen('Alle Chats löschen?', 'Das lässt sich nicht rückgängig machen.', 'Löschen')) { await DB.leeren(); S.chats = []; S.id = null; anhangPutzen(); toast('Alle Chats gelöscht'); } }, 'rot')),
-    h('p', { class: 'kl dim', style: { marginTop: '1.6rem' } }, `KI Lokal ${S.version || ''} · rechnet mit LiteRT-LM 0.21 von Google (Apache 2.0). Ins Internet geht die App nur, um Modelle von Hugging Face zu laden.`));
+    h('p', { class: 'kl dim', style: { marginTop: '1.6rem' } }, `KI Lokal ${S.version || ''} · rechnet mit LiteRT-LM 0.21 von Google (Apache 2.0). Sprache: sherpa-onnx 2.0 (Apache 2.0), Parakeet Ultra von Moondream und NVIDIA (CC BY 4.0), Supertonic 3 (OpenRAIL-M). Ins Internet geht die App nur, um Modelle von Hugging Face zu laden.`));
 }
 async function einspielen(t) {
   try { const d = JSON.parse(t); if (d.app !== 'ki-lokal') throw 0; const da = S.st.datei; S.st = { ...VORGABE, ...d.st, je: { ...d.st?.je, ...S.st.je }, datei: da }; Object.assign(S.st, S.st.je[da] || {}); await merken(); let n = 0; for (const c of d.chats || []) if (c?.id && Array.isArray(c.n)) { await DB.chat(c); n++; } S.chats = (await DB.chats()).sort((a, b) => b.ts - a.ts); aussehen(); zeichnen(); toast(n + (n === 1 ? ' Chat' : ' Chats') + ' eingespielt'); } catch { toast('Das ist keine Sicherung von KI Lokal.'); }
 }
 
 /* ===== Modelle ===== */
-async function auffrischen() { const l = await N.ruf('liste'); Object.assign(S, { modelle: l.modelle, teile: l.teile, frei: l.frei, zwischen: l.zwischen }); if (!modell()) { if (S.modelle.length) umstellen(S.modelle[0].datei); else { S.st.datei = ''; merken(); } } }
+async function auffrischen() { const l = await N.ruf('liste'); Object.assign(S, { modelle: l.modelle, teile: l.teile, frei: l.frei, zwischen: l.zwischen, pakete: l.pakete || {} }); if (!modell()) { if (S.modelle.length) umstellen(S.modelle[0].datei); else { S.st.datei = ''; merken(); } } }
 function laderSagt(m) {
   S.lader = ['fertig', 'fehler', 'gestoppt'].includes(m.v) ? null : m;
   if (m.v === 'fehler') S.laderFehler = m.x; else if (m.v !== 'gestoppt') S.laderFehler = '';
-  if (!S.lader) { auffrischen().then(() => { if (m.v === 'fertig') { delete S.info[m.datei]; toast(m.name + ' ist bereit'); if (!S.lauf) { umstellen(m.datei); infoHolen(m.datei).then(zeichnen); } } zeichnen(); }); return; }
+  if (!S.lader) { auffrischen().then(() => { if (m.v === 'fertig' && m.paket) toast(m.paket === 'hoeren' ? 'Spracherkennung ist bereit. Tippe im Chat auf das Mikrofon.' : 'Die Stimme ist bereit. Tippe unter einer Antwort auf den Lautsprecher.'); else if (m.v === 'fertig') { delete S.info[m.datei]; toast(m.name + ' ist bereit'); if (!S.lauf) { umstellen(m.datei); infoHolen(m.datei).then(zeichnen); } } zeichnen(); }); return; }
   if (S.ansicht !== 'modelle') return; const k = $('#lader'); if (k) k.replaceWith(laderKarte()); else zeichnen();
 }
 function laderKarte() {
@@ -298,7 +301,7 @@ function seiteModelle() {
   const fremd = S.teile.filter(t => !EMPFOHLEN.some(e => e.datei === t.name) && !S.lader);
   return h('div', { class: 'seite' }, S.lader ? laderKarte() : null, S.laderFehler ? h('div', { class: 'fehl' }, S.laderFehler) : null,
     S.modelle.length ? [h('h3', { class: 'abschn' }, 'Auf dem Handy'), eigene] : h('p', null, S.lader ? 'Du kannst die App verlassen, der Download läuft weiter.' : 'Lade zuerst ein Modell herunter, am besten im WLAN. Danach läuft alles ohne Internet.'),
-    vor.length ? [h('h3', { class: 'abschn' }, 'Zum Herunterladen'), vor] : null,
+    vor.length ? [h('h3', { class: 'abschn' }, 'Zum Herunterladen'), vor] : null, h('h3', { class: 'abschn' }, 'Sprache'), paketKarten(),
     fremd.map(t => h('div', { class: 'karte' }, h('b', null, t.name), h('p', { class: 'kl dim' }, gross(t.groesse) + ' angefangen'), kn('Löschen', async () => { await N.ruf('teilWeg', { name: t.name }); await auffrischen(); zeichnen(); }, 'klein rot'))),
     h('div', { class: 'reihe', style: { marginTop: '1rem' } }, kn('Mehr Modelle', mehrModelle), kn('Eigene Datei (.litertlm)', () => N.senden({ t: 'waehlen' }))),
     h('p', { class: 'kl dim', style: { marginTop: '1.2rem' } }, `Frei: ${gross(S.frei)}. Beim ersten Start legt jedes Modell einen Zwischenspeicher an, damit es später schneller lädt.`), S.zwischen > 5e7 ? kn(`Zwischenspeicher leeren (${gross(S.zwischen)})`, async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); await motorAus(); await N.ruf('zwischenWeg'); await auffrischen(); zeichnen(); }, 'klein') : null);
@@ -385,7 +388,7 @@ function zeichnen() {
   I.dataset.a = S.ansicht;
 }
 function aussehen() { const d = S.st.thema === 'dunkel' || (S.st.thema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.thema = d ? 'dunkel' : 'hell'; document.documentElement.style.setProperty('--fs', S.st.schrift + 'px'); N.senden({ t: 'farbe', bg: d ? '#15171b' : '#ffffff', dunkel: d }); }
-window.KIBack = () => { if ($('#lage')) { zu(); return true; } if (S.ansicht !== 'chat') { S.ansicht = 'chat'; zeichnen(); return true; } return false; };
+window.KIBack = () => { if ($('#lage')) { zu(); return true; } if (S.hoert) { zuhoerenEnde(); return true; } if (S.ansicht !== 'chat') { S.ansicht = 'chat'; zeichnen(); return true; } return false; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act=copycode]'); if (b) kopieren(b.closest('.code').querySelector('code').textContent); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aussehen);
 let hoehe = innerHeight; addEventListener('resize', () => { hoehe = Math.max(hoehe, innerHeight); document.body.classList.toggle('tast', innerHeight < hoehe * 0.75 && document.activeElement?.tagName === 'TEXTAREA'); if (S.fest && S.ansicht === 'chat') runter(); });
@@ -405,7 +408,7 @@ async function wiederherstellen() {
   await DB.auf(); S.messungen = (await DB.lesen('messungen')) || []; await alteEinstellungen(); S.chats = (await DB.chats()).filter(c => c.n.length).sort((a, b) => b.ts - a.ts); aussehen();
   if (!N.da) return document.body.replaceChildren(h('p', { class: 'leer' }, 'Diese Seite läuft nur in der App KI Lokal.'));
   const s = await N.ruf('start'); S.version = s.version; S.geraet = s.lage; S.lader = s.lader; await auffrischen();
-  N.senden({ t: 'ruhe', v: S.st.ruhe }); S.id = null; neuerChat(); await wiederherstellen(); if (!S.modelle.length) { S.ansicht = 'modelle'; zeichnen(); }
+  N.senden({ t: 'ruhe', v: S.st.ruhe }); tonMelden(); S.id = null; neuerChat(); await wiederherstellen(); if (!S.modelle.length) { S.ansicht = 'modelle'; zeichnen(); }
   N.senden({ t: 'bereit' }); if (S.st.datei) { await infoHolen(S.st.datei); if (S.ansicht === 'chat') fussChat(); }
   anhangPutzen(); for (const m of S.modelle) await infoHolen(m.datei);
 })();

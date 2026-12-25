@@ -9,3 +9,4 @@ __pycache__/
 *.apk
 bau.txt
 !test/dateien/*.png
+app/libs/

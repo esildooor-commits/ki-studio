@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Zum Diktieren und Aufnehmen, Android fragt beim ersten Mal -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <application android:label="KI Lokal" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
         android:usesCleartextTraffic="false" android:allowBackup="false" android:dataExtractionRules="@xml/keine_sicherung">
         <!-- Damit das Modell den Grafikchip benutzen darf -->
@@ -25,6 +29,8 @@
                 <data android:mimeType="text/*"/>
                 <data android:mimeType="image/*"/>
                 <data android:mimeType="audio/*"/>
+                <data android:mimeType="video/*"/>
+                <data android:mimeType="application/ogg"/>
                 <data android:mimeType="application/pdf"/>
                 <data android:mimeType="application/json"/>
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
@@ -35,6 +41,10 @@
         <!-- Eigener Prozess: Stürzt ein Grafiktreiber ab, bleibt die App offen -->
         <service android:name=".MotorDienst" android:exported="false" android:process=":motor" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Berechnet die Antwort des KI-Modells auf dem Gerät, während die App im Hintergrund ist"/>
+        </service>
+        <!-- Zuhören und Vorlesen: ebenfalls ein eigener Prozess, der nach dem Gebrauch endet und seinen Speicher zurückgibt -->
+        <service android:name=".SprachDienst" android:exported="false" android:process=":sprache" android:foregroundServiceType="microphone|specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Wandelt Tonaufnahmen auf dem Gerät in Text um oder liest Antworten vor, während die App im Hintergrund ist"/>
         </service>
         <!-- Die Kamera-App legt das Foto hier ab -->
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.dateien" android:exported="false" android:grantUriPermissions="true">

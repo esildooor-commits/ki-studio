@@ -1,5 +1,6 @@
 package de.lukaschewitsch.kilokal
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -12,7 +13,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.BatteryManager
@@ -26,6 +29,7 @@ import android.os.Messenger
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.WindowInsets
@@ -60,6 +64,10 @@ class MainActivity : Activity() {
     private var kamera: File? = null
     private val nachher = ArrayList<JSONObject>() // Anhänge, die kamen, bevor die Oberfläche fertig war
     private var ruheMin = 10
+    private val sprache by lazy { SprachLeitung(this, ::spracheSagt) }
+    private var mikro: JSONObject? = null // wartet auf die Mikrofon-Erlaubnis
+    private var tonAlsText = true
+    private var tonNr = 0
     /** App ist länger im Hintergrund: Speicher des Modells zurückgeben */
     private val schlafen = Runnable { if (!sichtbar && auftrag == 0 && motor != null) starten(JSONObject().put("op", "ende").put("i", 0)) }
 
@@ -136,7 +144,7 @@ class MainActivity : Activity() {
         anMotor(o)
     }
 
-    private fun ruhe() = window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    private fun ruhe() { if (auftrag == 0 && "diktat" !in sprache.laeuft.values) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     private fun hinweis(t: String) = Mitteilung.zeigen(this, 5, Mitteilung.bauen(this, Mitteilung.FERTIG, t))
 
     private fun fragen() {
@@ -145,6 +153,37 @@ class MainActivity : Activity() {
             p.edit().putBoolean("gefragt", true).apply()
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 9)
         }
+    }
+
+    // ---------- Sprache ----------
+    private fun spracheSagt(o: JSONObject) {
+        val a = o.optString("a"); if (a == "aus" || a == "fertig" || a == "fehler" || a == "abbruch") ruhe()
+        if (a == "fertig" && !sichtbar && o.optJSONObject("v")?.has("text") == true) hinweis("Die Abschrift ist fertig")
+        if (o.optInt("i") < 0) anhangSenden(o) else senden(o)
+    }
+
+    private fun spracheStarten(m: JSONObject) {
+        val op = m.getString("op")
+        if (op == "diktat" || op == "aufnahme") {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { mikro = m; return requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIKRO) }
+            if (op == "diktat") window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        sprache.auftrag(m, sichtbar)
+    }
+
+    override fun onRequestPermissionsResult(was: Int, n: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(was, n, r)
+        val m = mikro; if (was != MIKRO || m == null) return
+        mikro = null
+        if (r.firstOrNull() == PackageManager.PERMISSION_GRANTED) spracheStarten(m)
+        else senden(JSONObject().put("t", "sprache").put("i", m.getInt("i")).put("a", "fehler").put("v", JSONObject().put("x", "Zum Sprechen braucht KI Lokal die Mikrofon-Erlaubnis.").put("erlaubnis", !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))))
+    }
+
+    /** Tondatei in Text umwandeln. Solche Aufträge haben eine Nummer unter null, weil sie nicht von der Oberfläche kommen. */
+    private fun abhoeren(u: Uri, name: String) {
+        val i = --tonNr
+        anhangSenden(JSONObject().put("t", "sprache").put("i", i).put("a", "beginn").put("v", JSONObject().put("name", name)))
+        sprache.auftrag(JSONObject().put("op", "datei").put("i", i).put("uri", u.toString()).put("name", name), sichtbar)
     }
 
     // ---------- Fenster ----------
@@ -169,6 +208,7 @@ class MainActivity : Activity() {
             javaScriptEnabled = true; domStorageEnabled = true
             allowFileAccess = false; allowContentAccess = false; setSupportMultipleWindows(false)
         }
+        volumeControlStream = AudioManager.STREAM_MUSIC
         w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         if (BuildConfig.PRUEFUNG) WebView.setWebContentsDebuggingEnabled(true)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -202,9 +242,9 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); kamera?.let { o.putString("kamera", it.path) } }
     override fun onStart() { super.onStart(); sichtbar = true; ui.removeCallbacks(schlafen); getSystemService(NotificationManager::class.java).cancel(5); senden(JSONObject().put("t", "sichtbar").put("v", true)) }
-    override fun onStop() { sichtbar = false; if (ruheMin > 0) ui.postDelayed(schlafen, ruheMin * 60_000L); senden(JSONObject().put("t", "sichtbar").put("v", false)); super.onStop() }
+    override fun onStop() { sichtbar = false; sprache.laeuft.entries.firstOrNull { it.value == "diktat" }?.let { sprache.auftrag(JSONObject().put("op", "stopp").put("i", it.key), false) }; if (ruheMin > 0) ui.postDelayed(schlafen, ruheMin * 60_000L); senden(JSONObject().put("t", "sichtbar").put("v", false)); super.onStop() }
     override fun onDestroy() {
-        ui.removeCallbacks(schlafen)
+        ui.removeCallbacks(schlafen); sprache.loesen()
         if (gebunden) { runCatching { unbindService(draht) }; gebunden = false }
         web?.let { wurzel.removeView(it); it.destroy() }; web = null; seite = null
         super.onDestroy()
@@ -246,7 +286,11 @@ class MainActivity : Activity() {
     private fun anhaengen(l: List<Uri>) {
         if (l.isEmpty()) return
         val u = l.take(ANHANG_MAX); if (l.size > u.size) toast("Höchstens $ANHANG_MAX Dateien auf einmal")
-        u.forEach { ausfuehren { Anhang.verarbeiten(applicationContext, it) } }
+        val hoert = tonAlsText && Pakete.da(this, Pakete.HOEREN)
+        u.forEach { d ->
+            val a = if (hoert) runCatching { Anhang.angaben(this, d) }.getOrNull() else null
+            if (a != null && (Tonquelle.istTon(a.mime, a.endung) || Tonquelle.istVideo(a.mime, a.endung))) abhoeren(d, a.name) else ausfuehren { Anhang.verarbeiten(applicationContext, d) }
+        }
     }
 
     private fun ausfuehren(arbeit: () -> JSONObject) {
@@ -268,6 +312,9 @@ class MainActivity : Activity() {
             "motor" -> starten(m)
             "bereit" -> { bereit = true; uebergeben() }
             "ruhe" -> ruheMin = m.getInt("v")
+            "sprache" -> spracheStarten(m)
+            "ton" -> { tonAlsText = m.optString("v") != "modell"; sprache.ruheMin = m.optInt("ruhe", 5); if (sprache.laeuft.isEmpty()) sprache.auftrag(JSONObject().put("op", "ruhe"), sichtbar) }
+            "erlaubnis" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             "farbe" -> farbe(m.getString("bg"), m.getBoolean("dunkel"))
             "kopieren" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KI Lokal", m.getString("v")))
             "teilen" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("v")), null))
@@ -288,10 +335,12 @@ class MainActivity : Activity() {
     private fun arbeit(op: String, m: JSONObject): Any = when (op) {
         "start" -> JSONObject().also { Lader.aufraeumen(this); if (Lader.fortsetzen(applicationContext)) ladeDienst() }.put("version", BuildConfig.VERSION_NAME).put("lader", Lader.aktiv ?: JSONObject.NULL).put("lage", lage())
         "lage" -> lage()
-        "liste" -> JSONObject().put("modelle", Lader.liste(this)).put("teile", Lader.teile(this)).put("frei", Lader.frei(this)).put("zwischen", Ablage.groesse(File(filesDir, "zwischen")))
+        "liste" -> JSONObject().put("modelle", Lader.liste(this)).put("teile", Lader.teile(this)).put("frei", Lader.frei(this)).put("zwischen", Ablage.groesse(File(filesDir, "zwischen"))).put("pakete", Pakete.stand(this))
         "suchen" -> Lader.suchen()
         "dateien" -> Lader.dateien(m.getString("repo"))
         "holen" -> { val ok = Lader.laden(applicationContext, m.getString("repo"), m.getString("datei"), m.getString("name")); if (ok) ladeDienst(); ok }
+        "paket" -> { val ok = Lader.paket(applicationContext, m.getString("id")); if (ok) ladeDienst(); ok }
+        "paketWeg" -> { Pakete.loeschen(this, m.getString("id")); true }
         "halten" -> { Lader.stoppen(); true }
         "loeschen" -> { Lader.loeschen(this, m.getString("datei")); true }
         "teilWeg" -> { Lader.teilLoeschen(this, m.getString("name")); true }
@@ -299,6 +348,7 @@ class MainActivity : Activity() {
         "pdfBilder" -> Anhang.pdfBilder(this, m.getString("datei"), m.optInt("max", 4))
         "anhangPutzen" -> { val b = m.getJSONArray("behalten"); Anhang.putzen(this, (0 until b.length()).map { b.getString(it) }.toSet()); true }
         "probe" -> if (BuildConfig.PRUEFUNG) Anhang.verarbeiten(this, Uri.fromFile(File(filesDir, "probe/" + m.getString("name")))) else throw IllegalArgumentException(op)
+        "probeTon" -> if (BuildConfig.PRUEFUNG) { val n = m.getString("name"); ui.post { abhoeren(Uri.fromFile(File(filesDir, "probe/$n")), n) }; true } else throw IllegalArgumentException(op)
         "mobil" -> getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
         else -> throw IllegalArgumentException(op)
     }
@@ -342,5 +392,5 @@ class MainActivity : Activity() {
         } else { window.statusBarColor = c; window.navigationBarColor = c; @Suppress("DEPRECATION") run { wurzel.systemUiVisibility = if (dunkel) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR } }
     }
 
-    companion object { private const val QUELLE = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN; private const val SICHERN = 1; private const val WAEHLEN = 2; private const val ANHANG = 3; private const val KAMERA = 4; private const val ANHANG_MAX = 5 }
+    companion object { private const val QUELLE = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN; private const val SICHERN = 1; private const val WAEHLEN = 2; private const val ANHANG = 3; private const val KAMERA = 4; private const val MIKRO = 8; private const val ANHANG_MAX = 5 }
 }

@@ -19,6 +19,8 @@ jobs:
         with: { gradle-version: '8.13' }
       - name: Oberfläche testen
         run: pip install -q playwright && CHROME=$(which google-chrome) BILDER=/tmp python3 test/oberflaeche.py | sed 's/^/TEST /'
+      - name: Sprachbibliothek holen
+        run: bash test/sprachteil.sh
       - name: Bauen
         env: { BUILD_NO: '${{ github.run_number }}' }
         run: |

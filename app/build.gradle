@@ -5,7 +5,7 @@ android {
     namespace 'de.lukaschewitsch.kilokal'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'de.lukaschewitsch.kilokal'; minSdk 31; targetSdk 35; versionCode build; versionName "1.1.$build" }
+    defaultConfig { applicationId 'de.lukaschewitsch.kilokal'; minSdk 31; targetSdk 35; versionCode build; versionName "1.2.$build" }
     buildTypes {
         // Unsigniert: Der Schlüssel liegt absichtlich nicht im öffentlichen Repository
         release { minifyEnabled false; ndk { abiFilters 'arm64-v8a' }; buildConfigField 'boolean', 'PRUEFUNG', 'false' }
@@ -15,11 +15,13 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
     // Die Rechenbibliotheken werden gepackt: kleinere APK, beim Installieren legt Android sie entpackt ab
-    packaging { jniLibs { useLegacyPackaging true } }
+    packaging { jniLibs { useLegacyPackaging true; excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so'] } }
+    androidResources { noCompress += ['onnx'] }
     lint { checkReleaseBuilds false; abortOnError false }
 }
 dependencies {
     implementation 'com.google.ai.edge.litertlm:litertlm-android:0.21.0'
+    implementation files('libs/sherpa-onnx-2.0.4.aar') // holt test/sprachteil.sh
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.core:core:1.15.0'
 }

@@ -123,10 +123,16 @@ object Lader {
         if (teil.length() > gross) teil.delete()
         platz(c, gross - teil.length())
         st.put("gesamt", gross)
+        beharrlich("$HF/$repo/resolve/main/${pfad(datei)}?download=true", teil, gross, st)
+        abschliessen(c, teil, ziel, f.getString("sha256"), JSONObject().put("name", name).put("repo", repo), st)
+    }
+
+    /** Lädt eine Datei vollständig und macht nach Abbrüchen an derselben Stelle weiter */
+    private fun beharrlich(url: String, teil: File, gross: Long, st: JSONObject) {
         var fehler = 0
         while (teil.length() < gross) try {
             val vorher = teil.length()
-            strom("$HF/$repo/resolve/main/${pfad(datei)}?download=true", teil, st)
+            strom(url, teil, st)
             if (teil.length() > vorher) fehler = 0
             if (teil.length() < gross) throw IOException("Verbindung unterbrochen")
         } catch (e: IOException) {
@@ -135,7 +141,26 @@ object Lader {
             Log.w(Motor.TAG, "Download, Versuch $fehler", e)
             zeigen(st.put("v", "wartet")); for (n in 1..(fehler * 20)) { if (stopp) throw Abbruch(); Thread.sleep(100) }
         }
-        abschliessen(c, teil, ziel, f.getString("sha256"), JSONObject().put("name", name).put("repo", repo), st)
+    }
+
+    /** Lädt ein Sprachpaket mit mehreren Dateien. Fertige Dateien bleiben liegen, wenn der Download abbricht. */
+    fun paket(c: Context, id: String) = Pakete.finden(id).let { p -> auftrag(c, JSONObject().put("name", p.name).put("paket", id).put("gesamt", p.groesse)) { st ->
+        Pakete.ordner(c, p).mkdirs(); platz(c, p.groesse - Pakete.geladen(c, p))
+        for (d in p.dateien) {
+            val ziel = Pakete.datei(c, p, d.pfad); if (ziel.length() == d.groesse) continue
+            val teil = File(ziel.path + ".teil"); if (teil.length() > d.groesse) teil.delete()
+            st.put("schon", Pakete.geladen(c, p) - teil.length())
+            beharrlich("$HF/${p.repo}/resolve/${p.stand}/${pfad(d.pfad)}", teil, d.groesse, st)
+            pruefen(teil, d.summe, st); ziel.delete()
+            if (!teil.renameTo(ziel)) throw IOException("Speichern fehlgeschlagen")
+        }
+    } }
+
+    private fun pruefen(teil: File, summe: String, st: JSONObject) {
+        zeigen(st.put("v", "prueft").put("da", st.optLong("schon") + teil.length()))
+        val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 20)
+        FileInputStream(teil).use { i -> while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n); if (stopp) throw Abbruch() } }
+        if (d.digest().joinToString("") { "%02x".format(it) } != summe) { teil.delete(); throw Hinweis("Die Datei kam beschädigt an und wurde gelöscht. Bitte noch einmal herunterladen.") }
     }
 
     private fun strom(url: String, teil: File, st: JSONObject) {
@@ -163,19 +188,14 @@ object Lader {
                 aus.write(b, 0, n); da += n
                 if (stopp) throw Abbruch()
                 val t = System.nanoTime()
-                if (t - marke > 700_000_000L) { zeigen(st.put("v", "laedt").put("da", da).put("tempo", (da - markeDa) * 1_000_000_000L / (t - marke))); marke = t; markeDa = da }
+                if (t - marke > 700_000_000L) { zeigen(st.put("v", "laedt").put("da", st.optLong("schon") + da).put("tempo", (da - markeDa) * 1_000_000_000L / (t - marke))); marke = t; markeDa = da }
             }
         }
     }
 
     private fun abschliessen(c: Context, teil: File, ziel: File, summe: String, info: JSONObject, st: JSONObject) {
         FileInputStream(teil).use { i -> val k = ByteArray(8); i.read(k); if (String(k, Charsets.US_ASCII) != "LITERTLM") { teil.delete(); throw Hinweis("Das ist keine gültige LiteRT-LM-Datei (.litertlm).") } }
-        if (summe.isNotEmpty()) {
-            zeigen(st.put("v", "prueft").put("da", teil.length()))
-            val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 20)
-            FileInputStream(teil).use { i -> while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n); if (stopp) throw Abbruch() } }
-            if (d.digest().joinToString("") { "%02x".format(it) } != summe) { teil.delete(); throw Hinweis("Die Datei kam beschädigt an und wurde gelöscht. Bitte noch einmal herunterladen.") }
-        }
+        if (summe.isNotEmpty()) pruefen(teil, summe, st)
         Ablage.weg(Ablage.cache(c, ziel.path)) // alte Zwischenspeicher passen nicht zu einer neuen Datei
         ziel.delete()
         if (!teil.renameTo(ziel)) throw IOException("Speichern fehlgeschlagen")
@@ -207,7 +227,7 @@ object Lader {
     private fun auftrag(c: Context, st: JSONObject, arbeit: (JSONObject) -> Unit): Boolean {
         synchronized(this) { if (aktiv != null) return false; aktiv = JSONObject(st.toString()) }
         stopp = false
-        if (st.has("repo")) offen(c).edit().putString("offen", st.toString()).apply()
+        if (st.has("repo") || st.has("paket")) offen(c).edit().putString("offen", st.toString()).apply()
         exec.execute {
             zeigen(st.put("v", "start"))
             try { arbeit(st); st.put("v", "fertig") }
@@ -229,7 +249,7 @@ object Lader {
     fun fortsetzen(c: Context): Boolean {
         val o = offen(c).getString("offen", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
         if (aktiv != null || c.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) return false
-        return laden(c, o.getString("repo"), o.getString("pfad"), o.getString("name"))
+        return if (o.has("paket")) paket(c, o.getString("paket")) else laden(c, o.getString("repo"), o.getString("pfad"), o.getString("name"))
     }
 
     fun stoppen() { stopp = true; val u = leitung; Thread { runCatching { u?.disconnect() } }.start() }

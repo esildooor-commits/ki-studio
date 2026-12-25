@@ -6,8 +6,8 @@
 async function anhangHolen(was) { zu(); S.ansicht = 'chat'; await DB.schreiben('offen', { ts: Date.now(), id: S.id, entwurf: S.entwurf, anhang: S.anhang }); N.senden({ t: 'anhang', was }); }
 function plusBlatt() {
   if (S.lauf) return toast('Bitte zuerst stoppen.');
-  const i = info() || {}, z = (b, t, text, was) => h('button', { class: 'zeile', onclick: () => anhangHolen(was) }, ic(b, 24), h('span', { class: 'dehn' }, h('b', null, t), text ? h('span', { class: 'kl dim' }, text) : null));
-  blatt('Hinzufügen', h('div', null, z('kamera', 'Foto aufnehmen', '', 'kamera'), z('bild', 'Bild aus der Galerie', '', 'bild'), z('datei', 'Datei', 'PDF, Word, Excel, PowerPoint, Text' + (i.ton ? ', Ton (bis 2 Minuten)' : ''), 'datei'),
+  const i = info() || {}, z = (b, t, text, was) => h('button', { class: 'zeile', onclick: () => (was === 'aufnahme' ? aufnehmen() : anhangHolen(was)) }, ic(b, 24), h('span', { class: 'dehn' }, h('b', null, t), text ? h('span', { class: 'kl dim' }, text) : null));
+  blatt('Hinzufügen', h('div', null, z('kamera', 'Foto aufnehmen', '', 'kamera'), z('bild', 'Bild aus der Galerie', '', 'bild'), z('aufnahme', 'Aufnahme machen', 'Notiz oder Gespräch, wird gleich zu Text', 'aufnahme'), z('datei', 'Datei', 'PDF, Word, Excel, PowerPoint, Text' + (paketDa('hoeren') ? ', Audio, Video (Ton)' : i.ton ? ', Audio (bis 2 Minuten)' : ''), 'datei'),
     i.bilder === false ? h('div', { class: 'notiz' }, 'Dieses Modell kann keine Bilder ansehen, nur Text und Dokumente. Gemma 4 E2B und E4B können Bilder.') : i.bilder ? genauigkeit() : null));
 }
 const genauigkeit = () => wahl('bildBudget', 'Bildgenauigkeit', '„Genau“ schickt zusätzlich vier vergrößerte Ausschnitte mit. Das hilft bei kleiner Schrift, dauert aber etwa fünfmal so lange.', [[140, 'Schnell'], [280, 'Normal'], [1400, 'Genau']]);
@@ -18,7 +18,7 @@ async function anhangSagt(m) {
   try {
     if (m.x) throw new Error(m.x);
     if (m.v.art === 'pdf') await pdfLesen(m.v); else S.anhang.push(m.v);
-    if (m.v.gekuerzt) toast('Von der Tondatei werden die ersten 2 Minuten benutzt.');
+    if (m.v.gekuerzt) toast('Von der Tondatei werden die ersten 2 Minuten benutzt. Mit der Spracherkennung geht jede Länge.');
   } catch (e) { S.anhangFehler = e.message + (e.cause ? ' | ' + e.cause : ''); toast(e.message || 'Die Datei lässt sich nicht lesen.'); }
   S.anhangLaedt = Math.max(0, S.anhangLaedt - 1); if (S.ansicht === 'chat') fussChat(); vorladen();
 }
@@ -79,29 +79,29 @@ function modellText(c, n) {
   if (neu.length) {
     const kurzZuerst = [...neu].sort((a, b) => a.text.length - b.text.length); let rest = frei - neu.length * 130;
     kurzZuerst.forEach((a, k) => { const x = auszug(a.text, n.t, Math.max(200, rest / (kurzZuerst.length - k))); a.teil = x.teil; a.nr = x.nr; a.x = x.text; rest -= x.text.length; });
-    for (const a of neu) { aus += `Dokument „${a.name}“${a.teil < 1 ? ' (nur die passendsten Stellen)' : ''}:\n"""\n${a.x}\n"""\n\n`; delete a.x; }
+    for (const a of neu) { aus += `${a.ton ? 'Abschrift der Tonaufnahme' : 'Dokument'} „${a.name}“${a.ton ? ' (automatisch erkannt, einzelne Wörter können falsch sein)' : ''}${a.teil < 1 ? ' (nur die passendsten Stellen)' : ''}:\n"""\n${a.x}\n"""\n\n`; delete a.x; }
   } else for (const a of c.n.flatMap(x => texte(x.a)).filter(a => a.teil < 1).slice(-2)) { // Nachfrage zu einem langen Dokument: passende neue Stellen nachreichen
     const x = auszug(a.text, n.t, Math.min(4500, frei * 0.3), a.nr); if (!x.nr.length) continue;
     a.nr = [...a.nr, ...x.nr]; aus += `Weitere Stellen aus „${a.name}“:\n"""\n${x.text}\n"""\n\n`;
   }
   return aus + n.t;
 }
-const STANDARD = { bild: 'Beschreibe, was auf dem Bild zu sehen ist.', ton: 'Schreibe die folgende Sprachaufnahme Wort für Wort auf.', text: 'Fasse das Dokument kurz zusammen.' };
+const STANDARD = { bild: 'Beschreibe, was auf dem Bild zu sehen ist.', ton: 'Schreibe die folgende Sprachaufnahme Wort für Wort auf.', text: 'Fasse das Dokument kurz zusammen.', abschrift: 'Fasse die Aufnahme kurz zusammen.' };
 
 /* ===== Anzeige ===== */
-const gross2 = a => (a.art === 'text' ? (a.seiten ? a.seiten + (a.seiten === 1 ? ' Seite' : ' Seiten') : zahl(a.text.length / 1000, a.text.length < 1e4 ? 1 : 0) + 'k Zeichen') + (a.teil < 1 ? ` · Auszug ${Math.max(1, Math.round(a.teil * 100))} %` : '') : a.art === 'ton' ? Math.floor(a.sek / 60) + ':' + String(a.sek % 60).padStart(2, '0') + ' min' : '');
-const chip = (a, weg) => h('div', { class: 'chip' + (a.art === 'bild' ? ' foto' : '') }, a.art === 'bild' ? h('button', { class: 'bildkn', 'aria-label': 'Bild ansehen', onclick: () => bildAnsehen(a) }, h('img', { src: a.vorschau, alt: a.name })) : [ic(a.art === 'ton' ? 'ton' : 'datei', 22), h('span', { class: 'dehn' }, h('b', null, a.name), h('span', { class: 'kl dim' }, gross2(a)))], weg ? h('button', { class: 'chipweg', 'aria-label': 'Entfernen: ' + a.name, onclick: weg }, ic('zu', 15)) : null);
+const gross2 = a => (a.art === 'text' ? (a.ton ? dauer(a.sek) + ' min, als Text' : a.seiten ? a.seiten + (a.seiten === 1 ? ' Seite' : ' Seiten') : zahl(a.text.length / 1000, a.text.length < 1e4 ? 1 : 0) + 'k Zeichen') + (a.teil < 1 ? ` · Auszug ${Math.max(1, Math.round(a.teil * 100))} %` : '') : a.art === 'ton' ? Math.floor(a.sek / 60) + ':' + String(a.sek % 60).padStart(2, '0') + ' min' : '');
+const chip = (a, weg) => h('div', { class: 'chip' + (a.art === 'bild' ? ' foto' : '') }, a.art === 'bild' ? h('button', { class: 'bildkn', 'aria-label': 'Bild ansehen', onclick: () => bildAnsehen(a) }, h('img', { src: a.vorschau, alt: a.name })) : h('button', { class: 'chipkn', disabled: a.art === 'ton', 'aria-label': 'Ansehen: ' + a.name, onclick: () => textAnsehen(a, !!weg) }, ic(a.art === 'ton' || a.ton ? 'ton' : 'datei', 22), h('span', { class: 'dehn' }, h('b', null, a.name), h('span', { class: 'kl dim' }, gross2(a)))), weg ? h('button', { class: 'chipweg', 'aria-label': 'Entfernen: ' + a.name, onclick: weg }, ic('zu', 15)) : null);
 const bildAnsehen = a => blatt(a.name || 'Bild', h('img', { class: 'vollbild', src: '/anhang/' + a.datei, alt: a.name, onerror: e => { e.target.src = a.vorschau; } }));
 /** Leiste über dem Eingabefeld, mit Hinweisen, bevor etwas schiefgeht */
 function anhangLeiste() {
-  if (!S.anhang.length && !S.anhangLaedt) return null;
+  if (!S.anhang.length && !S.anhangLaedt && !S.tonLaeuft.length) return null;
   const i = info() || {}, k = [], lang = texte(S.anhang).reduce((s, a) => s + a.text.length, 0);
   if (i.bilder === false && S.anhang.some(a => a.art === 'bild')) k.push('Dieses Modell kann keine Bilder ansehen. Wähle oben Gemma 4.');
-  if (i.ton === false && S.anhang.some(a => a.art === 'ton')) k.push('Dieses Modell kann keinen Ton hören. Wähle oben Gemma 4.');
+  if (i.ton === false && S.anhang.some(a => a.art === 'ton')) k.push(paketDa('hoeren') ? 'Dieses Modell kann keinen Ton hören. Stelle in den Einstellungen „Audiodateien“ auf „In Text umwandeln“.' : 'Dieses Modell kann keinen Ton hören. Mit der Spracherkennung (unter „Modelle“) geht es mit jedem Modell.');
   const zuLang = lang > platzZeichen(S.entwurf, S.anhang), ziel = [8192, 16384, 32768].find(x => x > fenster() && (x * 0.75 - 700) * 3 >= lang) || 32768;
-  return [h('div', { class: 'leiste' }, S.anhang.map(a => chip(a, () => { S.anhang = S.anhang.filter(x => x !== a); fussChat(); anhangPutzen(); })), S.anhangLaedt ? h('div', { class: 'chip dim' }, 'Wird gelesen …') : null),
+  return [h('div', { class: 'leiste' }, S.anhang.map(a => chip(a, () => { S.anhang = S.anhang.filter(x => x !== a); fussChat(); anhangPutzen(); })), tonChips(), S.anhangLaedt ? h('div', { class: 'chip dim' }, 'Wird gelesen …') : null),
     k.map(t => h('div', { class: 'notiz' }, t)),
     zuLang ? h('div', { class: 'notiz' }, 'Das passt nicht ganz ins Kontextfenster. Das Modell bekommt die Stellen, die am besten zu deiner Frage passen.', i.dynamisch !== false && ziel > fenster() ? h('div', { style: { marginTop: '.4rem' } }, kn(`Fenster auf ${zahl(ziel)} stellen`, () => { S.st.kontext = ziel; merken(); fussChat(); toast('Kontextfenster: ' + zahl(ziel) + '. Lesen dauert jetzt länger.'); }, 'klein')) : null) : null];
 }
 /** Android löscht alle Dateien, die in keinem Chat mehr vorkommen */
-const anhangPutzen = () => N.ruf('anhangPutzen', { behalten: [...S.chats.flatMap(c => c.n), { a: S.anhang }].flatMap(n => medien(n).map(m => m.datei)) }).catch(() => {});
+const anhangPutzen = () => N.ruf('anhangPutzen', { behalten: [...S.chats.flatMap(c => c.n), { a: S.anhang }].flatMap(n => [...medien(n).map(m => m.datei), ...(n.a || []).map(a => a.wav).filter(Boolean)]) }).catch(() => {});
