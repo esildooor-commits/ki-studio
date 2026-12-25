@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -14,7 +15,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Uri
@@ -203,7 +206,9 @@ class MainActivity : Activity() {
             window.statusBarColor = Color.TRANSPARENT
             window.navigationBarColor = Color.TRANSPARENT
         }
-        farbe("#ffffff", false)
+        // Das Thema muss vor dem ersten Bild feststehen, sonst blitzt der Start im Dunkelmodus weiß
+        val dunkel = when (getPreferences(MODE_PRIVATE).getString("thema", "auto")) { "dunkel" -> true; "hell" -> false; else -> nacht(resources.configuration) }
+        farbe(if (dunkel) "#15171b" else "#ffffff", dunkel)
         w.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true
             allowFileAccess = false; allowContentAccess = false; setSupportMultipleWindows(false)
@@ -237,7 +242,17 @@ class MainActivity : Activity() {
         Lader.melden = { o -> senden(o); if (o.optString("v") == "fertig" && !sichtbar) ui.post { hinweis("Das Modell ist heruntergeladen") } }
         geteilt = if (state == null) intent else null
         kamera = state?.getString("kamera")?.let { File(it) }
-        w.loadUrl("$QUELLE/index.html")
+        w.loadUrl("$QUELLE/index.html?dunkel=${if (dunkel) 1 else 0}&nacht=${if (nacht(resources.configuration)) 1 else 0}")
+    }
+
+    private fun nacht(c: Configuration) = c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); senden(JSONObject().put("t", "nacht").put("v", nacht(c))) }
+
+    /** Merkt sich das Thema für den nächsten Start. Android bekommt es auch, damit schon das Startbild die richtige Farbe hat. */
+    private fun themaMerken(t: String) {
+        val p = getPreferences(MODE_PRIVATE); if (p.getString("thema", null) == t) return
+        p.edit().putString("thema", t).apply()
+        runCatching { getSystemService(UiModeManager::class.java).setApplicationNightMode(when (t) { "dunkel" -> UiModeManager.MODE_NIGHT_YES; "hell" -> UiModeManager.MODE_NIGHT_NO; else -> UiModeManager.MODE_NIGHT_AUTO }) }.onFailure { Log.w(Motor.TAG, "Thema", it) }
     }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); kamera?.let { o.putString("kamera", it.path) } }
@@ -315,7 +330,7 @@ class MainActivity : Activity() {
             "sprache" -> spracheStarten(m)
             "ton" -> { tonAlsText = m.optString("v") != "modell"; sprache.ruheMin = m.optInt("ruhe", 5); if (sprache.laeuft.isEmpty()) sprache.auftrag(JSONObject().put("op", "ruhe"), sichtbar) }
             "erlaubnis" -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-            "farbe" -> farbe(m.getString("bg"), m.getBoolean("dunkel"))
+            "farbe" -> { farbe(m.getString("bg"), m.getBoolean("dunkel")); themaMerken(m.optString("thema", "auto")) }
             "kopieren" -> getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KI Lokal", m.getString("v")))
             "teilen" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.getString("v")), null))
             "sichern" -> { speichern = m.getString("v"); datei(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, m.getString("name")), SICHERN) }
@@ -385,7 +400,7 @@ class MainActivity : Activity() {
 
     private fun farbe(f: String, dunkel: Boolean) {
         val c = Color.parseColor(f)
-        wurzel.setBackgroundColor(c); web?.setBackgroundColor(c)
+        window.setBackgroundDrawable(ColorDrawable(c)); wurzel.setBackgroundColor(c); web?.setBackgroundColor(c)
         if (Build.VERSION.SDK_INT >= 30) {
             val h = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.decorView.windowInsetsController?.setSystemBarsAppearance(if (dunkel) 0 else h, h)

@@ -45,7 +45,7 @@ const eingeben = (t, wert, ja) => new Promise(res => {
 const N = (() => {
   let nr = 0; const warten = new Map(), P = window.KIPort;
   const senden = o => P?.postMessage(JSON.stringify(o));
-  if (P) P.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'ret') { const w = warten.get(m.i); warten.delete(m.i); if (w) m.x ? w[1](new Error(m.x)) : w[0](m.v); } else ({ motor: motorSagt, lader: laderSagt, anhang: anhangSagt, sprache: spracheSagt, sichtbar: m => { S.sichtbar = m.v; if (m.v) { DB.schreiben('offen', null); zeichnen(); } }, geteilt: m => { S.ansicht = 'chat'; S.entwurf = m.v; zeichnen(); }, sicherung: m => einspielen(m.v) })[m.t]?.(m); };
+  if (P) P.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'ret') { const w = warten.get(m.i); warten.delete(m.i); if (w) m.x ? w[1](new Error(m.x)) : w[0](m.v); } else ({ motor: motorSagt, lader: laderSagt, anhang: anhangSagt, sprache: spracheSagt, sichtbar: m => { S.sichtbar = m.v; if (m.v) { DB.schreiben('offen', null); zeichnen(); } }, geteilt: m => { S.ansicht = 'chat'; S.entwurf = m.v; zeichnen(); }, sicherung: m => einspielen(m.v), nacht: m => { S.nacht = m.v; if (S.steht) aussehen(); } })[m.t]?.(m); };
   return { da: !!P, senden, nr: () => ++nr, ruf: (op, a = {}) => new Promise((r, x) => { const i = ++nr; warten.set(i, [r, x]); senden({ ...a, t: 'ruf', op, i }); }) };
 })();
 
@@ -290,11 +290,12 @@ function trennen(e) {
 document.addEventListener('copy', e => { const t = String(getSelection()); if (/[\u00AD\u00A0]/.test(t)) { e.clipboardData.setData('text/plain', t.replace(/\u00AD/g, '').replace(/\u00A0/g, ' ')); e.preventDefault(); } });
 function seiteMehr() {
   const ta = h('textarea', { class: 'inp', 'aria-label': 'Rolle', value: S.st.rolle, onchange: () => { S.st.rolle = ta.value; merken(); } });
-  return h('div', { class: 'seite' }, h('h3', { class: 'abschn' }, 'Motor' + (modell() ? ' für ' + modell().name : '')), h('p', { class: 'kl dim' }, 'Diese Werte merkt sich die App für jedes Modell einzeln.'), abschnittMotor(), h('h3', { class: 'abschn' }, 'Antwort'), stil(), abschnittAntwort(),
+  return h('div', { class: 'seite' }, h('h3', { class: 'abschn' }, 'Aussehen'), wahl('thema', 'Thema', '„Automatisch“ richtet sich nach dem Dunkelmodus deines Handys.', [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']], aussehen), regler('schrift', 'Schriftgröße im Menü', 'Für Knöpfe, Listen und diese Einstellungen.', 13, 24, 1, v => { schriftSetzen(); return v + ' px'; }),
+    h('h3', { class: 'abschn' }, 'Motor' + (modell() ? ' für ' + modell().name : '')), h('p', { class: 'kl dim' }, 'Diese Werte merkt sich die App für jedes Modell einzeln.'), abschnittMotor(), h('h3', { class: 'abschn' }, 'Antwort'), stil(), abschnittAntwort(),
     h('h3', { class: 'abschn' }, 'Rolle'), h('p', { class: 'kl dim' }, 'Diese Anweisung bekommt das Modell vor jedem Chat.'), h('div', { class: 'reihe', style: { margin: '.5rem 0' } }, ROLLEN.map(([n, t]) => kn(n, () => { ta.value = S.st.rolle = t; merken(); }, 'klein'))), ta,
     h('h3', { class: 'abschn' }, 'Sprache'), abschnittSprache(),
     h('h3', { class: 'abschn' }, 'Schrift im Chat'), abschnittSchrift(),
-    h('h3', { class: 'abschn' }, 'App'), wahl('thema', 'Aussehen', null, [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']], aussehen), regler('schrift', 'Schriftgröße im Menü', 'Für Knöpfe, Listen und diese Einstellungen.', 13, 24, 1, v => { schriftSetzen(); return v + ' px'; }),
+    h('h3', { class: 'abschn' }, 'App'),
     auswahl('ruhe', 'Arbeitsspeicher freigeben', 'Wann das Modell entladen wird, wenn du die App verlässt. Danach dauert der Start wieder länger.', [[1, 'Nach 1 Minute'], [10, 'Nach 10 Minuten'], [30, 'Nach 30 Minuten'], [0, 'Nie']], () => N.senden({ t: 'ruhe', v: S.st.ruhe })),
     h('h3', { class: 'abschn' }, 'Daten'), h('p', { class: 'kl dim' }, 'Chats und Modelle liegen nur auf diesem Handy. Beim Löschen der App sind sie weg. Modelle und Bilder sind nicht in der Sicherung.'),
     h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Sicherung speichern', () => N.senden({ t: 'sichern', name: 'KI-Lokal-' + new Date().toISOString().slice(0, 10) + '.json', v: JSON.stringify({ app: 'ki-lokal', st: { ...S.st, datei: '' }, chats: S.chats.filter(c => c.n.length) }) })), kn('Sicherung einspielen', () => N.senden({ t: 'waehlen' })), kn('Alle Chats löschen', async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (await fragen('Alle Chats löschen?', 'Das lässt sich nicht rückgängig machen.', 'Löschen')) { await DB.leeren(); S.chats = []; S.id = null; anhangPutzen(); toast('Alle Chats gelöscht'); } }, 'rot')),
@@ -418,10 +419,12 @@ function zeichnen() {
   }
   I.dataset.a = S.ansicht;
 }
-function aussehen() { const d = S.st.thema === 'dunkel' || (S.st.thema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.thema = d ? 'dunkel' : 'hell'; schriftSetzen(); N.senden({ t: 'farbe', bg: d ? '#15171b' : '#ffffff', dunkel: d }); }
+/** Dunkelmodus des Handys. Die App meldet ihn beim Start in der Adresse und danach bei jeder Änderung. */
+S.nacht = { 1: true, 0: false }[new URLSearchParams(location.search).get('nacht')] ?? null;
+function aussehen() { const d = S.st.thema === 'dunkel' || (S.st.thema === 'auto' && (S.nacht ?? matchMedia('(prefers-color-scheme: dark)').matches)); document.documentElement.dataset.thema = d ? 'dunkel' : 'hell'; S.steht = true; schriftSetzen(); N.senden({ t: 'farbe', bg: d ? '#15171b' : '#ffffff', dunkel: d, thema: S.st.thema }); }
 window.KIBack = () => { if ($('#lage')) { zu(); return true; } if (S.hoert) { zuhoerenEnde(); return true; } if (S.ansicht !== 'chat') { S.ansicht = 'chat'; zeichnen(); return true; } return false; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act=copycode]'); if (b) kopieren(b.closest('.code').querySelector('code').textContent); });
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aussehen);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.steht) aussehen(); });
 let hoehe = innerHeight; addEventListener('resize', () => { hoehe = Math.max(hoehe, innerHeight); document.body.classList.toggle('tast', innerHeight < hoehe * 0.75 && document.activeElement?.tagName === 'TEXTAREA'); if (S.fest && S.ansicht === 'chat') runter(); });
 
 /** Bis Version 1.0 galt eine Einstellung für alle Modelle. Wer den Tempo-Test gemacht hat, bekommt je Modell das beste Ergebnis. */
