@@ -36,7 +36,7 @@ jobs:
         with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, cores: 4, ram-size: 9216M, disk-size: 14000M, disable-animations: true, script: bash test/emulator.sh }
       - name: Ergebnis im Ausgabe-Zweig ablegen
         run: |
-          mkdir ../ausgabe && cp out/unsigniert.apk out/apksigner.jar ../ausgabe/ && (cp out/shot-*.png ../ausgabe/ || true)
+          mkdir ../ausgabe && cp out/unsigniert.apk out/apksigner.jar ../ausgabe/ && (cp out/shot-* ../ausgabe/ || true)
           cd ../ausgabe && git init -q -b lokal-ausgabe && git add .
           git -c user.name=github-actions -c user.email=actions@github.com commit -qm "KI Lokal Build ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lokal-ausgabe

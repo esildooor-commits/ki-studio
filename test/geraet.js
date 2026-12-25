@@ -87,6 +87,21 @@ async function darstellung() {
     const m = await ev(`const t=${JSON.stringify(t)}.repeat(4),e=document.createElement('div');e.className='md';document.querySelector('#faden').append(e);const l=[];for(let i=0;i<12;i++){const t0=performance.now();setzen(e,t);e.offsetHeight;l.push(performance.now()-t0)}e.remove();return l.map(x=>Math.round(x))`); console.log('TEST Hinweis Setzen einer sehr langen Antwort in ms', JSON.stringify(m)); await ev("Object.assign(S.st,{zeilenEnde:'trennen'});S.ansicht='mehr';zeichnen();[...document.querySelectorAll('.abschn')].find(x=>x.textContent==='Schrift im Chat').scrollIntoView()"); await wait(600); bild('d4einst'); await ev("schriftSetzen();S.id=null;neuerChat();merken()");
   });
 }
+/** Filmt den Kaltstart und misst die Helligkeit jedes Bildes: Im dunklen Thema darf kein helles Bild vorkommen, im hellen kein dunkles */
+async function startfilm() {
+  const { spawn } = require('child_process'); if (!sh('which ffmpeg')) sh('sudo apt-get update -qq; sudo apt-get install -yqq ffmpeg', 240000);
+  const thema = t => ev(`S.st.thema='${t}';await merken();aussehen();await sleep(900);return document.documentElement.dataset.thema`), handy = async d => { sh('adb shell cmd uimode night ' + (d ? 'yes' : 'no')); await wait(2500); };
+  for (const [name, dunkel, t, soll] of [['dunkel-auto', 1, 'auto', 'dunkel'], ['hell-auto', 0, 'auto', 'hell'], ['hell-dunkel', 0, 'dunkel', 'dunkel'], ['dunkel-hell', 1, 'hell', 'hell']]) await teil('Start ' + name, async () => {
+    await handy(dunkel); const an = await thema(t); await wait(800); ws.onclose = null; sh('adb shell input keyevent 3'); await wait(1500); sh('adb shell am force-stop ' + P); await wait(2500);
+    const f = spawn('adb', ['shell', 'screenrecord --time-limit 9 --bit-rate 12000000 /sdcard/film.mp4'], { stdio: 'ignore' }), ende = new Promise(r => f.on('exit', r)); await wait(2500); start(); await ende; await wait(800); sh(`adb pull /sdcard/film.mp4 out/shot-film-${name}.mp4`);
+    const x = sh(`ffmpeg -v error -i out/shot-film-${name}.mp4 -an -vf "crop=iw:ih*0.5:0:ih*0.3,scale=16:-2,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null -`, 60000), l = [...x.matchAll(/pts_time:([\d.]+)\s+lavfi.signalstats.YAVG=([\d.]+)/g)].map(m => [+m[1], Math.round(m[2])]);
+    const ab = l.findIndex(z => Math.abs(z[1] - l[0][1]) > 4), app = l.slice(ab), schlecht = app.filter(z => (soll === 'dunkel' ? z[1] > 90 : z[1] < 150)); ok('Start ohne Blitz: ' + name, an === soll && ab > 0 && app.length > 0 && !schlecht.length, { an, bilder: l.length, vorher: l[0]?.[1], ab: app[0]?.[0], falsch: schlecht.slice(0, 6), verlauf: app.filter((z, i) => !i || Math.abs(z[1] - app[i - 1][1]) > 3).slice(0, 12) });
+    await verbinden(); await wait(1500); ok('Thema nach dem Start: ' + name, (await ev('return document.documentElement.dataset.thema')) === soll);
+  });
+  await teil('Umschalten', async () => {
+    const jetzt = () => ev("await sleep(1200);return document.documentElement.dataset.thema+' '+getComputedStyle(document.body).backgroundColor"); await handy(0); await thema('auto'); const a = await jetzt(); await handy(1); const b = await jetzt(); await thema('hell'); const c = await jetzt(); bild('t1hell'); await thema('auto'); const d = await jetzt(); await handy(0); const e = await jetzt(); await thema('dunkel'); const f = await jetzt(); bild('t2dunkel'); await thema('auto'); const g = await jetzt();
+    ok('Automatisch folgt dem Handy', /^hell/.test(a) && /^dunkel/.test(b) && /^dunkel/.test(d) && /^hell/.test(e) && /^hell/.test(g), [a, b, d, e, g]); ok('Feste Wahl gilt immer', /^hell/.test(c) && /^dunkel/.test(f), [c, f]); });
+}
 async function dateien() {
   proben();
   await teil('Dateien', async () => { // ohne Modell: wird alles richtig gelesen?
@@ -152,7 +167,7 @@ async function gemma() {
 }
 const warteAuf = async (x, ms = 120000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev('return ' + x)) return true; await wait(700); } return false; };
 (async () => {
-  start(); await verbinden(); await wait(3000); if (process.env.BILD) { await darstellung(); if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0); }
+  start(); await verbinden(); await wait(3000); if (process.env.FILM) { await startfilm(); if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0); } if (process.env.BILD) { await darstellung(); if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0); }
   if (process.env.KURZ) return dateien();
   if (process.env.SPRACHE) { await sprachtest(); if (bad) grund(); console.log('TEST', bad ? 'FEHLER ' + bad : 'ALLES OK'); process.exit(bad ? 1 : 0); }
   ok('Start', await ev("return N.da&&!!document.querySelector('#fuss')"), await ev('return [S.version,S.geraet]')); bild('1start');
