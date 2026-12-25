@@ -1,0 +1,13 @@
+# Kleine Proben ohne APK-Bau, zum Beispiel ob eine Datei auf Hugging Face noch da ist
+name: Proben
+on:
+  push:
+    branches: [test-lokal]
+    paths: [test/proben.sh]
+jobs:
+  proben:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash test/proben.sh

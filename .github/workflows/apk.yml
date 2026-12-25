@@ -6,6 +6,7 @@ permissions:
   contents: write
 jobs:
   apk:
+    if: ${{ !contains(github.event.head_commit.message, '[ohne APK]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 170
     steps:
