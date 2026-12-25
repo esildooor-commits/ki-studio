@@ -57,7 +57,7 @@ const DB = {
   lesen: k => DB.q(DB.s('kv').get(k)), schreiben: (k, v) => DB.q(DB.s('kv', 'readwrite').put(v, k)),
   chats: () => DB.q(DB.s('chats').getAll()), chat: c => DB.q(DB.s('chats', 'readwrite').put(c)), chatWeg: id => DB.q(DB.s('chats', 'readwrite').delete(id)), leeren: () => DB.q(DB.s('chats', 'readwrite').clear()),
 };
-const VORGABE = { datei: '', werk: 'cpu', turbo: 'aus', kontext: 4096, kerne: 4, bildWerk: 'cpu', bildBudget: 280, je: {}, temperatur: 0.7, topK: 40, topP: 0.95, laenge: 1024, strafe: 1, seed: 0, denken: false, budget: 512, rolle: 'Du bist ein hilfreicher Assistent. Antworte auf Deutsch, klar und kurz. Wenn du etwas nicht sicher weißt, sag das.', thema: 'auto', schrift: 16, ruhe: 10,
+const VORGABE = { datei: '', werk: 'cpu', turbo: 'aus', kontext: 4096, kerne: 4, bildWerk: 'cpu', bildBudget: 280, je: {}, temperatur: 0.7, topK: 40, topP: 0.95, laenge: 1024, strafe: 1, seed: 0, denken: false, budget: 512, rolle: 'Du bist ein hilfreicher Assistent. Antworte auf Deutsch, klar und kurz. Wenn du etwas nicht sicher weißt, sag das.', thema: 'auto', schrift: 16, schriftChat: 16, schriftArt: 'system', schriftDicke: 400, zeilen: 1.5, zeilenEnde: 'trennen', symbole: true, ruhe: 10,
   worte: 'ACD = RCD\nDGU Vorschrift = DGUV Vorschrift\nTNC = TN-C\nTNS = TN-S\nTNCS = TN-C-S\nNotaus = Not-Aus', befehle: true, stimme: 2, sprechTempo: 1, autoLesen: false, tonWeg: 'text', sprachRuhe: 5 };
 const S = { st: { ...VORGABE }, chats: [], id: null, ansicht: 'chat', entwurf: '', modelle: [], teile: [], frei: 0, zwischen: 0, lader: null, motor: { datei: '', gpu: false, kontext: 0, merkmale: {} }, lauf: null, messungen: [], geraet: {}, sichtbar: true, fest: true, info: {}, anhang: [], anhangLaedt: 0, pakete: {}, hoert: null, tonLaeuft: [], liest: null };
 /** Motor-Einstellungen gelten je Modell: Beim Wechsel stellt sich die App von selbst um */
@@ -144,7 +144,7 @@ function antworten(c) {
     else if (was === 'neu') { if (v.bild) { S.st.bildWerk = v.bild; merken(); S.bauNeu = aufbau(); } a.t = a.d = ''; a.notiz = v.v; a.genau = v.d; zeichnen(); }
     else if (was === 'text') {
       a.t += v.v || ''; a.d += v.d || ''; const e = el(); if (!e || S.id !== c.id) return;
-      $('#stand')?.remove(); if (v.v) e.querySelector('.roh').append(v.v); if (v.d) { const d = e.querySelector('.denk'); d.hidden = false; d.querySelector('div').append(v.d); }
+      $('#stand')?.remove(); if (v.v) liveSetzen(c, a); if (v.d) { const d = e.querySelector('.denk'); d.hidden = false; d.querySelector('div').append(v.d); }
       if (S.fest) runter();
     }
     else if (was === 'fertig') { a.w = v; if (v.t != null) { if (st.denken && !a.d) a.d = a.t.slice(0, -v.t.length).replace(/<\/?think>/g, '').trim(); a.t = v.t; delete v.t; } if (!a.t && !a.d) a.fehler = 'Das Modell hat nichts geantwortet. Versuche es noch einmal oder formuliere anders.'; S.motor.belegt = v.belegt; ende(); }
@@ -157,6 +157,14 @@ function antworten(c) {
 }
 const totText = g => (g === 'speicher' ? 'Android hat das Modell beendet, weil der Arbeitsspeicher knapp war. Schließe andere Apps, stelle das Kontextfenster kleiner oder nimm ein kleineres Modell.' : 'Der Rechenteil ist abgestürzt, meistens liegt das am Grafiktreiber. Deine Chats sind sicher.');
 function nochmal(c) { if (S.lauf || ohneModell()) return; while (c.n.length && c.n.at(-1).r !== 'u') c.n.pop(); if (c.n.length) antworten(c); }
+/** Antwort mit Formeln, Tabellen und Worttrennung */
+function gesetzt(t) { const e = h('div', { class: 'md' }); setzen(e, t); return e; }
+function setzen(e, t) { e.lang = textSprache(t); e.innerHTML = md(t, !S.st.symbole); silben(e); }
+let liveUhr = 0, liveDauer = 0;
+/** Während das Modell schreibt, wird der Text höchstens achtmal je Sekunde neu gesetzt, bei langen Antworten seltener. So bleibt die Rechenzeit beim Modell. */
+function liveSetzen(c, a) {
+  if (!liveUhr) liveUhr = setTimeout(() => { liveUhr = 0; const e = $('#live .md'); if (!e || !S.lauf || S.id !== c.id) return; const t0 = performance.now(); setzen(e, a.t); if (S.fest) runter(); liveDauer = performance.now() - t0; }, Math.max(120, liveDauer * 12));
+}
 const runter = () => { const f = $('#faden'); if (f) f.scrollTop = f.scrollHeight; };
 
 function nachricht(c, n, i) {
@@ -166,7 +174,7 @@ function nachricht(c, n, i) {
   const genau = n.genau ? h('details', { class: 'genau' }, h('summary', null, 'Einzelheiten'), n.genau) : null;
   const fehl = n.fehler ? h('div', { class: 'fehl' }, h('div', null, n.fehler), genau, letzte && !S.lauf ? h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Noch einmal', () => nochmal(c), 'klein'), S.st.werk === 'gpu' && S.st.turbo !== 'aus' && n.tot ? kn('Ohne Turbo', () => { S.st.turbo = 'aus'; merken(); nochmal(c); }, 'klein') : null, S.st.werk === 'gpu' ? kn('Mit Prozessor', () => { S.st.werk = 'cpu'; merken(); nochmal(c); }, 'klein') : null) : null) : null;
   return h('div', { class: 'n m', id: live ? 'live' : null }, n.notiz ? h('div', { class: 'notiz' }, n.notiz, n.fehler ? null : genau) : null, denk,
-    live ? h('div', null, h('div', { class: 'roh' }, n.t), n.t || n.d ? null : h('div', { class: 'stand', id: 'stand' }, S.vor ? 'Modell wird geladen …' : 'Startet …')) : h('div', { class: 'md', html: md(n.t) }), fehl,
+    live ? h('div', null, gesetzt(n.t), n.t || n.d ? null : h('div', { class: 'stand', id: 'stand' }, S.vor ? 'Modell wird geladen …' : 'Startet …')) : gesetzt(n.t), fehl,
     live ? null : [n.w ? h('button', { class: 'werte', onclick: () => werteBlatt(n) }, kurz(n.w) + (n.halt ? ' · gestoppt' : '')) : n.halt ? h('div', { class: 'werte' }, 'Gestoppt') : null,
       n.w?.weg ? h('div', { class: 'kl dim' }, `${n.w.weg} ältere Nachrichten passten nicht mehr ins Kontextfenster.`) : null,
       n.w?.ende === 'max_tokens' ? h('div', { class: 'kl dim' }, 'Abgeschnitten: Das Kontextfenster ist voll.') : n.w && n.w.geschrieben >= S.st.laenge ? h('div', { class: 'kl dim' }, 'Abgeschnitten: Die eingestellte Antwortlänge ist erreicht.') : null,
@@ -258,19 +266,42 @@ function abschnittMotor() {
     h('p', { class: 'kl dim' }, 'Nach einer Änderung wird das Modell bei der nächsten Frage neu geladen.'));
 }
 const ROLLEN = [['Assistent', VORGABE.rolle], ['Text verbessern', 'Verbessere den Text des Nutzers: Rechtschreibung, Grammatik und Stil. Behalte Inhalt und Ton bei. Gib nur den verbesserten Text aus.'], ['Zusammenfassen', 'Fasse den Text des Nutzers auf Deutsch in wenigen klaren Stichpunkten zusammen. Erfinde nichts dazu.'], ['Übersetzen', 'Übersetze den Text des Nutzers. Deutsch wird Englisch, alles andere wird Deutsch. Gib nur die Übersetzung aus.']];
+const SCHRIFTEN = { system: ['Handy-Schrift', 'wie im System', 'system-ui,Roboto,sans-serif'], inter: ['Inter', 'klar und modern', "'KI Inter',system-ui,sans-serif"], atkinson: ['Atkinson', 'besonders gut lesbar', "'KI Atkinson',system-ui,sans-serif"], literata: ['Literata', 'wie im Buch', "'KI Literata',serif"], schmal: ['Roboto schmal', 'mehr Text je Zeile', "'KI Schmal',Roboto,sans-serif"] };
+function schriftSetzen() {
+  const r = document.documentElement, st = S.st, v = (k, x) => r.style.setProperty(k, x);
+  v('--fs', st.schrift + 'px'); v('--cfs', st.schriftChat + 'px'); v('--cff', (SCHRIFTEN[st.schriftArt] || SCHRIFTEN.system)[2]); v('--cfw', st.schriftDicke); v('--cfb', Math.min(800, st.schriftDicke + 200)); v('--clh', st.zeilen); r.dataset.zeilen = st.zeilenEnde;
+}
+const SCHRIFTPROBE = 'Der Schutzleiterwiderstand am Verteilerschrank beträgt **0,18 Ω** und liegt unter dem Grenzwert. Die Berührungsspannung bleibt damit ungefährlich. 👍\n\n$$I = \\frac{U}{R} = \\frac{230\\,\\text{V}}{1000\\,\\Omega} = 0,23\\,\\text{A}$$';
+function abschnittSchrift() {
+  const probe = gesetzt(SCHRIFTPROBE); probe.classList.add('vorschau'); const neu = () => { schriftSetzen(); setzen(probe, SCHRIFTPROBE); };
+  const arten = h('div', { class: 'arten', role: 'group', 'aria-label': 'Schriftart' }, Object.entries(SCHRIFTEN).map(([k, [n, t, f]]) => { const b = h('button', { class: S.st.schriftArt === k ? 'an' : '', 'aria-pressed': String(S.st.schriftArt === k), onclick: () => { S.st.schriftArt = k; merken(); for (const x of arten.children) { x.classList.toggle('an', x === b); x.setAttribute('aria-pressed', x === b); } neu(); } }, n, h('span', null, t)); b.style.fontFamily = f; return b; }));
+  return h('div', null, probe, regler('schriftChat', 'Schriftgröße im Chat', null, 13, 28, 1, v => { schriftSetzen(); return v + ' px'; }), ein('Schriftart', null, null, arten),
+    wahl('schriftDicke', 'Schriftstärke', null, [[300, 'Dünn'], [400, 'Normal'], [500, 'Kräftig']], neu), wahl('zeilen', 'Zeilenabstand', null, [[1.35, 'Eng'], [1.5, 'Normal'], [1.75, 'Weit']], neu),
+    wahl('zeilenEnde', 'Zeilenende', '„Trennen“ teilt lange Wörter und füllt die Zeilen besser. „Blocksatz“ macht zusätzlich beide Ränder gerade.', [['aus', 'Normal'], ['trennen', 'Trennen'], ['block', 'Blocksatz']], neu),
+    schalter('symbole', 'Emojis erlauben', 'Aus: Smileys und bunte Bildchen werden ausgeblendet. Zeichen wie ✓, → und Ω bleiben immer sichtbar.', neu));
+}
+/** Trennt die WebView deutsche Wörter selbst? Falls nicht, übernimmt das trennen.js mit eigenen Mustern. */
+let trennt = null;
+function trenntSelbst() { const e = h('div', { lang: 'de', style: { position: 'absolute', visibility: 'hidden', width: '6em', font: '16px/20px sans-serif' } }, 'Schutzleiterwiderstandsmessung'); e.style.hyphens = 'auto'; document.body.append(e); const ja = e.offsetHeight > 25; e.remove(); return ja; }
+function silben(e) {
+  if (S.st.zeilenEnde === 'aus' || e.lang !== 'de' || (trennt ??= trenntSelbst())) return; if (typeof Trenner !== 'undefined') return Trenner.element(e);
+  if (silben.laedt) return; silben.laedt = true; const s = n => new Promise((ja, nein) => { const x = h('script', { src: n, onload: ja, onerror: nein }); document.head.append(x); }); s('trennmuster.js').then(() => s('trennen.js')).then(() => document.querySelectorAll('.md').forEach(silben)).catch(() => 0);
+}
+document.addEventListener('copy', e => { const t = String(getSelection()); if (/[\u00AD\u00A0]/.test(t)) { e.clipboardData.setData('text/plain', t.replace(/\u00AD/g, '').replace(/\u00A0/g, ' ')); e.preventDefault(); } });
 function seiteMehr() {
   const ta = h('textarea', { class: 'inp', 'aria-label': 'Rolle', value: S.st.rolle, onchange: () => { S.st.rolle = ta.value; merken(); } });
   return h('div', { class: 'seite' }, h('h3', { class: 'abschn' }, 'Motor' + (modell() ? ' für ' + modell().name : '')), h('p', { class: 'kl dim' }, 'Diese Werte merkt sich die App für jedes Modell einzeln.'), abschnittMotor(), h('h3', { class: 'abschn' }, 'Antwort'), stil(), abschnittAntwort(),
     h('h3', { class: 'abschn' }, 'Rolle'), h('p', { class: 'kl dim' }, 'Diese Anweisung bekommt das Modell vor jedem Chat.'), h('div', { class: 'reihe', style: { margin: '.5rem 0' } }, ROLLEN.map(([n, t]) => kn(n, () => { ta.value = S.st.rolle = t; merken(); }, 'klein'))), ta,
     h('h3', { class: 'abschn' }, 'Sprache'), abschnittSprache(),
-    h('h3', { class: 'abschn' }, 'App'), wahl('thema', 'Aussehen', null, [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']], aussehen), regler('schrift', 'Schriftgröße', null, 13, 24, 1, v => { document.documentElement.style.setProperty('--fs', v + 'px'); return v + ' px'; }),
+    h('h3', { class: 'abschn' }, 'Schrift im Chat'), abschnittSchrift(),
+    h('h3', { class: 'abschn' }, 'App'), wahl('thema', 'Aussehen', null, [['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']], aussehen), regler('schrift', 'Schriftgröße im Menü', 'Für Knöpfe, Listen und diese Einstellungen.', 13, 24, 1, v => { schriftSetzen(); return v + ' px'; }),
     auswahl('ruhe', 'Arbeitsspeicher freigeben', 'Wann das Modell entladen wird, wenn du die App verlässt. Danach dauert der Start wieder länger.', [[1, 'Nach 1 Minute'], [10, 'Nach 10 Minuten'], [30, 'Nach 30 Minuten'], [0, 'Nie']], () => N.senden({ t: 'ruhe', v: S.st.ruhe })),
     h('h3', { class: 'abschn' }, 'Daten'), h('p', { class: 'kl dim' }, 'Chats und Modelle liegen nur auf diesem Handy. Beim Löschen der App sind sie weg. Modelle und Bilder sind nicht in der Sicherung.'),
     h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Sicherung speichern', () => N.senden({ t: 'sichern', name: 'KI-Lokal-' + new Date().toISOString().slice(0, 10) + '.json', v: JSON.stringify({ app: 'ki-lokal', st: { ...S.st, datei: '' }, chats: S.chats.filter(c => c.n.length) }) })), kn('Sicherung einspielen', () => N.senden({ t: 'waehlen' })), kn('Alle Chats löschen', async () => { if (S.lauf) return toast('Bitte zuerst stoppen.'); if (await fragen('Alle Chats löschen?', 'Das lässt sich nicht rückgängig machen.', 'Löschen')) { await DB.leeren(); S.chats = []; S.id = null; anhangPutzen(); toast('Alle Chats gelöscht'); } }, 'rot')),
-    h('p', { class: 'kl dim', style: { marginTop: '1.6rem' } }, `KI Lokal ${S.version || ''} · rechnet mit LiteRT-LM 0.21 von Google (Apache 2.0). Sprache: sherpa-onnx 2.0 (Apache 2.0), Parakeet Ultra von Moondream und NVIDIA (CC BY 4.0), Supertonic 3 (OpenRAIL-M). Ins Internet geht die App nur, um Modelle von Hugging Face zu laden.`));
+    h('p', { class: 'kl dim', style: { marginTop: '1.6rem' } }, `KI Lokal ${S.version || ''} · rechnet mit LiteRT-LM 0.21 von Google (Apache 2.0). Sprache: sherpa-onnx 2.0 (Apache 2.0), Parakeet Ultra von Moondream und NVIDIA (CC BY 4.0), Supertonic 3 (OpenRAIL-M). Formeln: KaTeX (MIT). Schriften: Inter, Atkinson Hyperlegible, Literata, Roboto (OFL 1.1). Ins Internet geht die App nur, um Modelle von Hugging Face zu laden.`));
 }
 async function einspielen(t) {
-  try { const d = JSON.parse(t); if (d.app !== 'ki-lokal') throw 0; const da = S.st.datei; S.st = { ...VORGABE, ...d.st, je: { ...d.st?.je, ...S.st.je }, datei: da }; Object.assign(S.st, S.st.je[da] || {}); await merken(); let n = 0; for (const c of d.chats || []) if (c?.id && Array.isArray(c.n)) { await DB.chat(c); n++; } S.chats = (await DB.chats()).sort((a, b) => b.ts - a.ts); aussehen(); zeichnen(); toast(n + (n === 1 ? ' Chat' : ' Chats') + ' eingespielt'); } catch { toast('Das ist keine Sicherung von KI Lokal.'); }
+  try { const d = JSON.parse(t); if (d.app !== 'ki-lokal') throw 0; const da = S.st.datei; S.st = { ...VORGABE, schriftChat: d.st?.schrift ?? S.st.schriftChat, ...d.st, je: { ...d.st?.je, ...S.st.je }, datei: da }; Object.assign(S.st, S.st.je[da] || {}); await merken(); let n = 0; for (const c of d.chats || []) if (c?.id && Array.isArray(c.n)) { await DB.chat(c); n++; } S.chats = (await DB.chats()).sort((a, b) => b.ts - a.ts); aussehen(); zeichnen(); toast(n + (n === 1 ? ' Chat' : ' Chats') + ' eingespielt'); } catch { toast('Das ist keine Sicherung von KI Lokal.'); }
 }
 
 /* ===== Modelle ===== */
@@ -387,7 +418,7 @@ function zeichnen() {
   }
   I.dataset.a = S.ansicht;
 }
-function aussehen() { const d = S.st.thema === 'dunkel' || (S.st.thema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.thema = d ? 'dunkel' : 'hell'; document.documentElement.style.setProperty('--fs', S.st.schrift + 'px'); N.senden({ t: 'farbe', bg: d ? '#15171b' : '#ffffff', dunkel: d }); }
+function aussehen() { const d = S.st.thema === 'dunkel' || (S.st.thema === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.thema = d ? 'dunkel' : 'hell'; schriftSetzen(); N.senden({ t: 'farbe', bg: d ? '#15171b' : '#ffffff', dunkel: d }); }
 window.KIBack = () => { if ($('#lage')) { zu(); return true; } if (S.hoert) { zuhoerenEnde(); return true; } if (S.ansicht !== 'chat') { S.ansicht = 'chat'; zeichnen(); return true; } return false; };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act=copycode]'); if (b) kopieren(b.closest('.code').querySelector('code').textContent); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', aussehen);
@@ -395,7 +426,7 @@ let hoehe = innerHeight; addEventListener('resize', () => { hoehe = Math.max(hoe
 
 /** Bis Version 1.0 galt eine Einstellung für alle Modelle. Wer den Tempo-Test gemacht hat, bekommt je Modell das beste Ergebnis. */
 async function alteEinstellungen() {
-  const alt = await DB.lesen('st'); S.st = { ...VORGABE, ...alt, je: alt?.je || {} }; if (!alt || alt.je) return;
+  const alt = await DB.lesen('st'); S.st = { ...VORGABE, schriftChat: alt?.schrift ?? VORGABE.schrift, ...alt, je: alt?.je || {} }; if (!alt || alt.je) return;
   for (const t of [...S.messungen].reverse()) { const w = besteWerte(t); if (w) S.st.je[t.datei] = { ...nur(VORGABE), kontext: S.st.kontext, ...w }; }
   Object.assign(S.st, alt.werk === 'gpu' && !S.st.je[alt.datei] ? { werk: 'cpu', kerne: 4, turbo: 'aus' } : S.st.je[alt.datei] || {}); await merken();
 }

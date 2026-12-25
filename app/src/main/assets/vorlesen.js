@@ -44,9 +44,15 @@ function sprechZeile(t) {
   t = t.replace(/\b[A-Z]{2,5}\b/g, w => (BUCHST.test(w) || !/[AEIOU]/.test(w) ? buchstaben(w) : w));
   return t.replace(/[„“”"»«*_`#|~^\\[\]{}]/g, ' ').replace(/[()]/g, ', ').replace(/[–—]/g, ', ').replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '').replace(/ +/g, ' ').replace(/ ([,.;:!?])/g, '$1').replace(/([,;:])(?:\s*,)+/g, '$1').replace(/,\s*([.!?])/g, '$1').replace(/^[\s,;:]+/, '').trim();
 }
+/** Formel aussprechen: \\frac{U}{I} wird „U durch I“ */
+function sprechFormel(t) {
+  t = t.replace(/\\(?:left|right|displaystyle|,|;|:|!)(?![A-Za-z])/g, ' ').replace(/\{,\}/g, ',').replace(/\\(?:begin|end)\{[^}]*\}|&/g, ' ').replace(/\\\\/g, ', ').replace(/\\(?:circ|degree)(?![A-Za-z])/g, '°').replace(/\^\{?°\}?/g, '°');
+  for (let i = 0; i < 6 && /\\[a-z]|[_^]\{/i.test(t); i++) t = t.replace(/\\(?:text|mathrm|mathbf|textbf|operatorname|boxed|ce|unit|si)\{([^{}]*)\}/g, ' $1').replace(/\\(?:SI|qty)\{([^{}]*)\}\{([^{}]*)\}/g, '$1 $2').replace(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/g, ' $1 durch $2 ').replace(/\\sqrt\{([^{}]*)\}/g, ' Wurzel aus $1 ').replace(/\^\{([^{}\\]*)\}/g, ' hoch $1 ').replace(/_\{([^{}\\]*)\}/g, ' $1 ').replace(/\\(?:cdot|times)(?![A-Za-z])/g, ' mal ').replace(/\\(?:approx|sim)(?![A-Za-z])/g, ' ungefähr ').replace(/\\(?:Rightarrow|implies|rightarrow|to)(?![A-Za-z])/g, ', also ').replace(/\\(?:Omega|Delta|mu|pi|le|leq|ge|geq|pm|neq|ne|varphi|phi|eta|rho|alpha|beta|sigma|lambda|tau|omega|cdots|dots|ldots|infty|sum|div)(?![A-Za-z])/g, m => ({ Omega: 'Ω', mu: 'µ', le: '≤', leq: '≤', ge: '≥', geq: '≥', pm: '±', ne: ' ungleich ', neq: ' ungleich ', varphi: ' Phi ', infty: ' unendlich ', sum: ' Summe ', div: ' durch ', cdots: ' ', dots: ' ', ldots: ' ' }[m.slice(1)] ?? ' ' + m[1].toUpperCase() + m.slice(2) + ' '));
+  return t.replace(/\^(-?\w)/g, ' hoch $1 ').replace(/_/g, ' ').replace(/[·×]/g, ' mal ').replace(/hoch\s+2\b/g, 'Quadrat').replace(/°\s*C(?![A-Za-z])/g, '°C').replace(/\s*=\s*/g, ' gleich ').replace(/\s\+\s/g, ' plus ').replace(/\s-\s/g, ' minus ').replace(/\\([%$#])/g, '$1').replace(/\\[A-Za-z]*|[{}]/g, ' ').replace(/ +/g, ' ');
+}
 /** Antwort in Sätze zerlegen, die die Stimme nacheinander spricht */
 function sprechSaetze(md) {
-  const aus = []; let t = md.replace(/```[\s\S]*?(```|$)/g, '\n').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\$+([^$\n]+)\$+/g, '$1');
+  const aus = []; let t = md.replace(/```[\s\S]*?(```|$)/g, '\n').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (m, a, b) => sprechFormel(a ?? b).replace(/\n/g, ' ')).replace(/\\\((.+?)\\\)/g, (m, a) => sprechFormel(a)).replace(/(?<![\\$\p{L}\d])\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![\d$])/gu, (m, a) => (istFormel(a) ? sprechFormel(a) : m)).replace(/<br\s*\/?>/gi, ', ').replace(/<\/?(?:sub|sup|b|i|u|strong|em)>/gi, '');
   for (let z of t.split('\n')) {
     if (/^\s*\|?[\s:|-]+\|?\s*$/.test(z)) continue; // Trennzeile einer Tabelle
     if (/^\s*\|/.test(z)) z = z.split('|').map(x => x.trim()).filter(Boolean).join(', ');
