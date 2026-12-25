@@ -159,7 +159,7 @@ const totText = g => (g === 'speicher' ? 'Android hat das Modell beendet, weil d
 function nochmal(c) { if (S.lauf || ohneModell()) return; while (c.n.length && c.n.at(-1).r !== 'u') c.n.pop(); if (c.n.length) antworten(c); }
 /** Antwort mit Formeln, Tabellen und Worttrennung */
 function gesetzt(t) { const e = h('div', { class: 'md' }); setzen(e, t); return e; }
-function setzen(e, t) { e.lang = textSprache(t); e.innerHTML = md(t, !S.st.symbole); silben(e); }
+function setzen(e, t) { e.innerHTML = md(t, !S.st.symbole); trennen(e); }
 let liveUhr = 0, liveDauer = 0;
 /** Während das Modell schreibt, wird der Text höchstens achtmal je Sekunde neu gesetzt, bei langen Antworten seltener. So bleibt die Rechenzeit beim Modell. */
 function liveSetzen(c, a) {
@@ -169,7 +169,7 @@ const runter = () => { const f = $('#faden'); if (f) f.scrollTop = f.scrollHeigh
 
 function nachricht(c, n, i) {
   const letzte = i === c.n.length - 1, live = letzte && S.lauf?.chat === c.id;
-  if (n.r === 'u') return h('div', { class: 'n u' }, n.a?.length ? h('div', { class: 'leiste' }, n.a.map(a => chip(a))) : null, h('div', { class: 'blase' }, n.t), h('div', { class: 'taten' }, ib('kopie', 'Kopieren', () => kopieren(n.t)), S.lauf ? null : ib('stift', 'Bearbeiten', async () => { if (i < c.n.length - 2 && !(await fragen('Nachricht bearbeiten?', 'Alles, was danach kommt, wird entfernt.', 'Bearbeiten'))) return; c.n.length = i; S.entwurf = n.t; S.anhang = n.a || []; await sichern(c); zeichnen(); $('#eingabe textarea')?.focus(); })), letzte && !S.lauf ? kn('Antwort holen', () => antworten(c), 'klein') : null);
+  if (n.r === 'u') return h('div', { class: 'n u' }, n.a?.length ? h('div', { class: 'leiste' }, n.a.map(a => chip(a))) : null, trennen(h('div', { class: 'blase' }, n.t)), h('div', { class: 'taten' }, ib('kopie', 'Kopieren', () => kopieren(n.t)), S.lauf ? null : ib('stift', 'Bearbeiten', async () => { if (i < c.n.length - 2 && !(await fragen('Nachricht bearbeiten?', 'Alles, was danach kommt, wird entfernt.', 'Bearbeiten'))) return; c.n.length = i; S.entwurf = n.t; S.anhang = n.a || []; await sichern(c); zeichnen(); $('#eingabe textarea')?.focus(); })), letzte && !S.lauf ? kn('Antwort holen', () => antworten(c), 'klein') : null);
   const denk = h('details', { class: 'denk' }, h('summary', null, 'Denkprozess'), h('div', null, n.d || '')); denk.hidden = !n.d;
   const genau = n.genau ? h('details', { class: 'genau' }, h('summary', null, 'Einzelheiten'), n.genau) : null;
   const fehl = n.fehler ? h('div', { class: 'fehl' }, h('div', null, n.fehler), genau, letzte && !S.lauf ? h('div', { class: 'reihe', style: { marginTop: '.6rem' } }, kn('Noch einmal', () => nochmal(c), 'klein'), S.st.werk === 'gpu' && S.st.turbo !== 'aus' && n.tot ? kn('Ohne Turbo', () => { S.st.turbo = 'aus'; merken(); nochmal(c); }, 'klein') : null, S.st.werk === 'gpu' ? kn('Mit Prozessor', () => { S.st.werk = 'cpu'; merken(); nochmal(c); }, 'klein') : null) : null) : null;
@@ -266,7 +266,7 @@ function abschnittMotor() {
     h('p', { class: 'kl dim' }, 'Nach einer Änderung wird das Modell bei der nächsten Frage neu geladen.'));
 }
 const ROLLEN = [['Assistent', VORGABE.rolle], ['Text verbessern', 'Verbessere den Text des Nutzers: Rechtschreibung, Grammatik und Stil. Behalte Inhalt und Ton bei. Gib nur den verbesserten Text aus.'], ['Zusammenfassen', 'Fasse den Text des Nutzers auf Deutsch in wenigen klaren Stichpunkten zusammen. Erfinde nichts dazu.'], ['Übersetzen', 'Übersetze den Text des Nutzers. Deutsch wird Englisch, alles andere wird Deutsch. Gib nur die Übersetzung aus.']];
-const SCHRIFTEN = { system: ['Handy-Schrift', 'wie im System', 'system-ui,Roboto,sans-serif'], inter: ['Inter', 'klar und modern', "'KI Inter',system-ui,sans-serif"], atkinson: ['Atkinson', 'besonders gut lesbar', "'KI Atkinson',system-ui,sans-serif"], literata: ['Literata', 'wie im Buch', "'KI Literata',serif"], schmal: ['Roboto schmal', 'mehr Text je Zeile', "'KI Schmal',Roboto,sans-serif"] };
+const SCHRIFTEN = { system: ['Handy-Schrift', 'wie im System', 'system-ui,Roboto,sans-serif'], inter: ['Inter', 'klar und modern', "'KI Inter',system-ui,sans-serif"], atkinson: ['Atkinson', 'besonders gut lesbar', "'KI Atkinson','KI Inter',system-ui,sans-serif"], literata: ['Literata', 'wie im Buch', "'KI Literata',serif"], schmal: ['Roboto schmal', 'mehr Text je Zeile', "'KI Schmal',Roboto,sans-serif"] };
 function schriftSetzen() {
   const r = document.documentElement, st = S.st, v = (k, x) => r.style.setProperty(k, x);
   v('--fs', st.schrift + 'px'); v('--cfs', st.schriftChat + 'px'); v('--cff', (SCHRIFTEN[st.schriftArt] || SCHRIFTEN.system)[2]); v('--cfw', st.schriftDicke); v('--cfb', Math.min(800, st.schriftDicke + 200)); v('--clh', st.zeilen); r.dataset.zeilen = st.zeilenEnde;
@@ -277,15 +277,15 @@ function abschnittSchrift() {
   const arten = h('div', { class: 'arten', role: 'group', 'aria-label': 'Schriftart' }, Object.entries(SCHRIFTEN).map(([k, [n, t, f]]) => { const b = h('button', { class: S.st.schriftArt === k ? 'an' : '', 'aria-pressed': String(S.st.schriftArt === k), onclick: () => { S.st.schriftArt = k; merken(); for (const x of arten.children) { x.classList.toggle('an', x === b); x.setAttribute('aria-pressed', x === b); } neu(); } }, n, h('span', null, t)); b.style.fontFamily = f; return b; }));
   return h('div', null, probe, regler('schriftChat', 'Schriftgröße im Chat', null, 13, 28, 1, v => { schriftSetzen(); return v + ' px'; }), ein('Schriftart', null, null, arten),
     wahl('schriftDicke', 'Schriftstärke', null, [[300, 'Dünn'], [400, 'Normal'], [500, 'Kräftig']], neu), wahl('zeilen', 'Zeilenabstand', null, [[1.35, 'Eng'], [1.5, 'Normal'], [1.75, 'Weit']], neu),
-    wahl('zeilenEnde', 'Zeilenende', '„Trennen“ teilt lange Wörter und füllt die Zeilen besser. „Blocksatz“ macht zusätzlich beide Ränder gerade.', [['aus', 'Normal'], ['trennen', 'Trennen'], ['block', 'Blocksatz']], neu),
+    wahl('zeilenEnde', 'Zeilenende', '„Trennen“ teilt lange Wörter nach den Regeln der jeweiligen Sprache und füllt die Zeilen besser. „Blocksatz“ macht zusätzlich beide Ränder gerade.', [['aus', 'Normal'], ['trennen', 'Trennen'], ['block', 'Blocksatz']], neu),
     schalter('symbole', 'Emojis erlauben', 'Aus: Smileys und bunte Bildchen werden ausgeblendet. Zeichen wie ✓, → und Ω bleiben immer sichtbar.', neu));
 }
-/** Trennt die WebView deutsche Wörter selbst? Falls nicht, übernimmt das trennen.js mit eigenen Mustern. */
-let trennt = null;
-function trenntSelbst() { const e = h('div', { lang: 'de', style: { position: 'absolute', visibility: 'hidden', width: '6em', font: '16px/20px sans-serif' } }, 'Schutzleiterwiderstandsmessung'); e.style.hyphens = 'auto'; document.body.append(e); const ja = e.offsetHeight > 25; e.remove(); return ja; }
-function silben(e) {
-  if (S.st.zeilenEnde === 'aus' || e.lang !== 'de' || (trennt ??= trenntSelbst())) return; if (typeof Trenner !== 'undefined') return Trenner.element(e);
-  if (silben.laedt) return; silben.laedt = true; const s = n => new Promise((ja, nein) => { const x = h('script', { src: n, onload: ja, onerror: nein }); document.head.append(x); }); s('trennmuster.js').then(() => s('trennen.js')).then(() => document.querySelectorAll('.md').forEach(silben)).catch(() => 0);
+/** Silbentrennung nach der Einstellung „Zeilenende“. Fehlende Trennmuster werden einmal nachgeladen. */
+function trennen(e) {
+  for (const s of silben(e, S.st.zeilenEnde !== 'aus')) {
+    if (trennen[s]) continue; trennen[s] = true; document.head.append(h('script', { src: `trennung/${s}.js`, onload: () => document.querySelectorAll('.md,.blase').forEach(trennen) }));
+  }
+  return e;
 }
 document.addEventListener('copy', e => { const t = String(getSelection()); if (/[\u00AD\u00A0]/.test(t)) { e.clipboardData.setData('text/plain', t.replace(/\u00AD/g, '').replace(/\u00A0/g, ' ')); e.preventDefault(); } });
 function seiteMehr() {

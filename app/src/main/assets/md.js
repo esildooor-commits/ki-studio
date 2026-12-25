@@ -138,5 +138,3 @@ function md(src, ohneEmojis) {
   t = t.replace(/\\([\\`*_{}\[\]()#+\-.!|~>$%&])/g, (m, z) => w(esc(z)));
   return bloecke(t, x);
 }
-/** Damit die Worttrennung zur Sprache passt */
-const textSprache = t => { const z = r => (t.slice(0, 3000).match(r) || []).length; const de = z(/\b(der|die|das|und|ist|nicht|ein|eine|mit|für|auf|von|zu|den)\b/gi), en = z(/\b(the|and|is|of|to|in|for|with|that|are|this)\b/gi); return en > de * 1.5 ? 'en' : 'de'; };

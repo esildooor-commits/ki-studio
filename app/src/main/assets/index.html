@@ -48,7 +48,8 @@ button:active{filter:brightness(.94)}
 .md ul,.md ol{padding-left:1.35em;margin:.45em 0}.md ol{padding-left:1.8em}.md li{margin:.22em 0}.md li>ul,.md li>ol{margin:.15em 0}.md li::marker{font-variant-numeric:tabular-nums}.md .aufgabe{list-style:none;margin-left:-1.2em}
 .md sup,.md sub{font-size:.72em;line-height:0}
 .formel{overflow-x:auto;overflow-y:hidden;margin:.6em 0;padding:.2em 0}.formel .katex-display{margin:0}.fest{white-space:nowrap}.md .katex{font-size:1.1em;overflow-wrap:normal;hyphens:manual}
-[data-zeilen=trennen] .md,[data-zeilen=block] .md,[data-zeilen=trennen] .blase,[data-zeilen=block] .blase{-webkit-hyphens:auto;hyphens:auto;hyphenate-limit-chars:7 3 3}
+[data-zeilen=trennen] .md,[data-zeilen=block] .md,[data-zeilen=trennen] .blase,[data-zeilen=block] .blase{-webkit-hyphens:auto;hyphens:auto;hyphenate-limit-chars:6 2 3}
+:is(.md,.blase,.md *):is(:lang(de),:lang(nl),:lang(sv),:lang(da),:lang(nb),:lang(fi),:lang(hu)){hyphenate-limit-chars:7 3 3}
 [data-zeilen=block] .md p,[data-zeilen=block] .md li{text-align:justify;text-justify:inter-word}
 .md code,.md pre,.md a{-webkit-hyphens:manual;hyphens:manual}
 .vorschau{position:sticky;top:-1rem;z-index:2;max-height:42dvh;overflow:hidden;border:1px solid var(--bd);border-radius:.9rem;padding:.7rem .9rem;margin:.7rem 0 .2rem;background:var(--bg2)}
@@ -102,5 +103,5 @@ input[type=range]{width:100%;accent-color:var(--ac);height:2.2rem;margin:.1rem 0
 </style>
 </head>
 <body><div id="app"><div id="kopf"></div><div id="inhalt"></div><nav id="fuss"></nav></div>
-<script src="katex/katex.min.js"></script><script src="katex/mhchem.min.js"></script><script src="md.js"></script><script src="anhang.js"></script><script src="vorlesen.js"></script><script src="sprache.js"></script><script src="app.js"></script></body>
+<script src="katex/katex.min.js"></script><script src="katex/mhchem.min.js"></script><script src="md.js"></script><script src="trennen.js"></script><script src="anhang.js"></script><script src="vorlesen.js"></script><script src="sprache.js"></script><script src="app.js"></script></body>
 </html>
