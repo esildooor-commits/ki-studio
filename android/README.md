@@ -18,3 +18,7 @@ GitHub Actions baut bei jeder Änderung im Zweig `test-apk` und legt die **unsig
 - `kann(ref, art)` liefert `true`, `false` oder `undefined` (nicht bekannt). Unbekanntes darf man probieren, das Ergebnis merkt sich die App im Feld `lern`. Eigene Angaben (`selbst`) gehen immer vor.
 - `callModel()` nimmt heraus, was ein Modell nicht versteht. Stören nur ältere Bilder im Verlauf, fragt es einmal ohne sie nach. `deuten()` übersetzt Fehler.
 - Tests: `android/test/oberflaeche.py` (Browser, nachgebaute Anbieter) und der Teil „Formate“ in `android/test/geraet.js`.
+
+## Start ohne Blitzen
+
+`MainActivity` merkt sich das Farbschema und färbt Startbild, Fenster und WebView vor dem ersten Bild. Die Seite bekommt es über `?dark=…&night=…`. `startfilm()` in `android/test/geraet.js` filmt den Kaltstart und meldet jedes falsche Bild; mit der Datei `android/test/nurStart` läuft nur dieser Teil.
