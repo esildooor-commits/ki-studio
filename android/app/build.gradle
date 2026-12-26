@@ -18,7 +18,7 @@ android {
     namespace 'de.lukaschewitsch.kistudio'
     compileSdk 35
     buildFeatures { buildConfig true }
-    defaultConfig { applicationId 'de.lukaschewitsch.kistudio'; minSdk 26; targetSdk 35; versionCode build; versionName "2.1.$build"
+    defaultConfig { applicationId 'de.lukaschewitsch.kistudio'; minSdk 26; targetSdk 35; versionCode build; versionName "2.2.$build"
         buildConfigField 'boolean', 'PRUEFUNG', 'false' }
     buildTypes {
         // Unsigniert: Der Schlüssel liegt absichtlich nicht im öffentlichen Repository

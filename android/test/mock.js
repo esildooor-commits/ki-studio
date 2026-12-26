@@ -6,6 +6,9 @@ http.createServer((q, r) => {
     log.auth.push(q.headers.authorization || '');
     if (q.url.endsWith('/models')) { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ data: [{ id: 'test-a' }, { id: 'test-b' }] })); }
     log.body = b; const j = JSON.parse(b), last = j.messages[j.messages.length - 1], text = typeof last.content === 'string' ? last.content : JSON.stringify(last.content).slice(0, 300);
+    const arten = j.messages.flatMap(m => (Array.isArray(m.content) ? m.content : [])).filter(p => p.type !== 'text').map(p => p.type); log.arten = arten;
+    if (j.model === 'gestoert' && arten.length) { r.writeHead(503, { 'content-type': 'application/json' }); return r.end(JSON.stringify({ error: { message: 'content safety screening is temporarily unavailable' } })); }
+    if (j.model === 'blind' && arten.length) { r.writeHead(200, { 'content-type': 'text/event-stream' }); return r.end('data: ' + JSON.stringify({ error: { message: 'Received multimodal data but multimodal processing is not enabled.' } }) + '\n\ndata: [DONE]\n\n'); }
     r.writeHead(200, { 'content-type': 'text/event-stream' }); log.open++; log.max = Math.max(log.max, log.open);
     let gone = false; r.on('close', () => { log.open--; if (!r.writableEnded) { log.cut++; gone = true; } });
     const d = o => r.write('data: ' + JSON.stringify(o) + '\n\n');

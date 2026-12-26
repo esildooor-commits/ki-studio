@@ -294,8 +294,11 @@ public class MainActivity extends Activity {
         picking = cb;
         photo = null;
         boolean img = false;
-        for (String a : p.getAcceptTypes()) if (a.startsWith("image/")) img = true;
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        String[] acc = p.getAcceptTypes();
+        for (String a : acc) if (a.startsWith("image/")) img = true;
+        // Genau ein Dateityp gewünscht: gleich die passende Auswahl zeigen, zum Beispiel die Galerie
+        boolean one = acc.length == 1 && acc[0].matches("(image|audio|video)/\\*|application/pdf");
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(one ? acc[0] : "*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE);
         Intent all = Intent.createChooser(i, img ? "Datei wählen oder fotografieren" : "Datei wählen");
         if (img) try {

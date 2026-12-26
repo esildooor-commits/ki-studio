@@ -183,6 +183,32 @@ textarea.inp{resize:vertical;min-height:7rem;line-height:1.45}
 .mlist{margin-top:.6rem;max-height:52dvh;overflow-y:auto}
 .mgroup{font-size:.75rem;color:var(--tx3);margin:.7rem 0 .2rem;text-transform:uppercase;letter-spacing:.04em}
 .mrow{display:flex;align-items:center;gap:.5rem;padding:.5rem .6rem;border-radius:.55rem;cursor:pointer;font-size:.92rem;overflow-wrap:anywhere}
+.mn{display:flex;flex-direction:column;gap:.2rem;min-width:0}
+.kann{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+.ks{display:inline-flex;align-items:center;gap:.25rem;font-size:.74rem;line-height:1;color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent);border-radius:.4rem;padding:.22rem .4rem;white-space:nowrap}
+.ks.leer{color:var(--tx3);background:transparent;padding-inline:0}
+.ks.stoer{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
+.ks.nur{background:transparent;padding:0;flex:none}
+.afilter{display:flex;gap:.4rem;flex-wrap:wrap;margin:.6rem 0 .2rem}
+.afilter .chip.an{border-color:var(--accent);color:var(--accent)}
+.mtext{margin:0 0 .7rem;overflow-wrap:anywhere}
+.amenue{display:flex;flex-direction:column;gap:.2rem}
+.azeile{display:flex;align-items:center;gap:.8rem;width:100%;text-align:left;border:0;background:transparent;color:inherit;font:inherit;padding:.65rem .4rem;border-radius:.7rem;cursor:pointer}
+.azeile:active{background:var(--bg2)}
+.azeile .ai{color:var(--accent);flex:none;display:inline-flex}
+.azeile .at{display:flex;flex-direction:column;gap:.15rem;flex:1;min-width:0;overflow-wrap:anywhere}
+.azeile.aus b,.azeile.aus .ai{opacity:.5;color:var(--tx3)}
+.azeile .chip{flex:none;font-size:.8rem}
+.pwarn{flex-basis:100%;display:flex;align-items:center;gap:.6rem;font-size:.85rem;color:var(--danger)}
+.pwarn span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pchip.nicht{border-color:var(--danger)}
+.err .btn{margin-top:.6rem;white-space:normal}
+.roh{margin-top:.5rem;font-size:.82rem;opacity:.85}
+.att.med{display:flex;flex-direction:column;gap:.3rem;padding:.4rem;width:17rem;max-width:100%}
+.att.med span{display:flex;align-items:center;gap:.3rem;font-size:.8rem;overflow-wrap:anywhere}
+.att.med audio{width:100%;height:2.4rem}
+.att.med video{max-width:min(17rem,100%);max-height:15rem;border-radius:.5rem}
+.mchip .mcn{display:inline-flex;flex-direction:column;align-items:flex-start;gap:.2rem;color:inherit;font:inherit;padding:.1rem 0;text-align:left;overflow-wrap:anywhere;cursor:pointer}
 .mrow:hover{background:var(--bg2)}
 .mrow.on{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .cb{width:1.2rem;height:1.2rem;border:1.5px solid var(--bd);border-radius:.3rem;display:inline-grid;place-items:center;font-size:.8rem;flex:none;color:var(--accent)}
@@ -271,6 +297,7 @@ input[type=color]{width:2rem;height:2rem;padding:0;border:0;background:none;bord
 <body>
 <div id="app"></div>
 <!-- ANDROID -->
+<script src="./lib/katalog.js"></script>
 <script>
 'use strict';
 /* ===== Mein KI-Studio – privater KI-Client (eine Datei, alles lokal) ===== */
@@ -332,6 +359,10 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.600 3.800 5.700 3.800 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.700-3.800-9S9.500 5.600 12 3z"/>',
   folder: '<path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   think: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.800c.7.6 1.100 1.400 1.100 2.200h5c0-.8.4-1.600 1.100-2.200A6 6 0 0 0 12 3z"/>',
+  ton: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  film: '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3.500v11L16 14"/>',
+  bild: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.500" cy="9.500" r="1.600"/><path d="M21 16l-5-5-9 9"/>',
+  seite: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 const icon = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ''}</svg>`;
@@ -341,7 +372,7 @@ const ic = (n, s) => h('span', { class: 'ic', html: icon(n, s) });
 const PRESET_PROVIDERS = [
   { id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-4o'] },
   { id: 'anthropic', name: 'Anthropic (Claude)', type: 'anthropic', baseUrl: 'https://api.anthropic.com', models: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-haiku-5-5'] },
-  { id: 'gemini', name: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-2.5-pro', 'gemini-2.5-flash'] },
+  { id: 'gemini', name: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-3.8-flash'] },
   { id: 'deepseek', name: 'DeepSeek', type: 'openai', baseUrl: 'https://api.deepseek.com', models: ['deepseek-flash', 'deepseek-v4-pro'] },
   { id: 'openrouter', name: 'OpenRouter', type: 'openai', baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'] },
   { id: 'groq', name: 'Groq', type: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
@@ -437,7 +468,9 @@ async function loadAll() {
   for (const pr of PRESET_PROVIDERS) {
     if (!provs.find(x => x.id === pr.id || x.baseUrl === pr.baseUrl)) provs.push({ id: pr.id, name: pr.name, type: pr.type, baseUrl: pr.baseUrl, apiKey: '', enabled: false, models: pr.models.map(id => ({ id })), builtin: true, noKey: !!pr.noKey });
   }
-  S.providers = provs;
+  S.providers = provs; KAT.neu = (await DB.get('kv', 'katalog')) || {};
+  // Google hat diese beiden Modelle im Dezember 2026 abgeschaltet
+  { const g = provs.find(p => p.id === 'gemini'); if (g && !g.enabled && g.models.length === 2 && g.models.every(m => /^gemini-2\.5-(pro|flash)$/.test(m.id))) g.models = [{ id: 'gemini-3.8-flash' }]; }
   if (NATIVE) {
     const l = await NATIVE.load(); let k = {}; try { k = JSON.parse(l.v || '{}'); } catch { /* leer */ }
     for (const p of provs) p.apiKey = k.prov?.[p.id] || '';
@@ -659,14 +692,17 @@ async function sseRead(res, onData) {
 const attText = (m, native) => {
   let t = m.content || '';
   for (const a of m.attachments || []) {
+    if (a.type === 'weg') t += `\n\n[${ARTEN[a.art].wort} „${a.name || 'ohne Namen'}“ wurde nicht mitgeschickt, weil dieses Modell keine ${ARTEN[a.art].mz} verarbeiten kann. Du kannst den Inhalt nicht sehen.]`;
     if (a.path) t += `\n\n[Im Arbeitsordner gespeichert als: ${a.path}]`;
     if (a.type === 'text') t += `\n\n[Datei: ${a.name}]\n${a.text}`;
-    else if (a.type === 'pdf' && !(native && a.data)) t += `\n\n[PDF: ${a.name}]\n${a.text || '(Kein Text im PDF lesbar – vermutlich ein Scan. Bitte ein Modell mit PDF-Unterstützung wählen, z. B. Claude oder Gemini.)'}`;
+    else if (a.type === 'pdf' && !(native && a.data)) t += `\n\n[PDF: ${a.name}]\n${a.text || (a.seiten?.length ? `(Gescanntes PDF, ${a.seiten.length} ${a.seiten.length === 1 ? 'Seite liegt' : 'Seiten liegen'} als Bild bei)` : '(Gescanntes PDF ohne lesbaren Text. Der Inhalt ist hier nicht sichtbar.)')}`;
   }
   return t;
 };
 const pdfs = m => (m.attachments || []).filter(a => a.type === 'pdf' && a.data);
 const imgs = m => (m.attachments || []).filter(a => a.type === 'image');
+const medien = (m, t) => (m.attachments || []).filter(a => a.type === t && a.dataUrl);
+const seiten = m => (m.attachments || []).flatMap(a => (a.type === 'pdf' && a.seiten) || []);
 const splitDataUrl = u => { const r = /^data:([^;]+);base64,(.*)$/.exec(u || ''); return r ? { mime: r[1], data: r[2] } : null; };
 
 /* --- Denkstufe ---
@@ -743,8 +779,9 @@ function toOpenAI(system, msgs, withReasoning) {
   if (system) out.push({ role: 'system', content: system });
   for (const m of msgs) {
     if (m.role === 'user') {
-      const im = imgs(m), text = attText(m);
-      out.push({ role: 'user', content: im.length ? [{ type: 'text', text: text || ' ' }, ...im.map(i => ({ type: 'image_url', image_url: { url: i.dataUrl } }))] : (text || ' ') });
+      const text = attText(m), teile = [...[...imgs(m).map(i => i.dataUrl), ...seiten(m)].map(url => ({ type: 'image_url', image_url: { url } })),
+        ...medien(m, 'audio').map(a => ({ type: 'input_audio', input_audio: { data: splitDataUrl(a.dataUrl)?.data, format: /wav/.test(a.dataUrl.slice(0, 30)) ? 'wav' : 'mp3' } })), ...medien(m, 'video').map(a => ({ type: 'video_url', video_url: { url: a.dataUrl } }))];
+      out.push({ role: 'user', content: teile.length ? [{ type: 'text', text: text || ' ' }, ...teile] : (text || ' ') });
     } else if (m.role === 'assistant') {
       const o = { role: 'assistant', content: m.content || '' };
       if (m.toolCalls?.length) o.tool_calls = m.toolCalls.map(t => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args || {}) } }));
@@ -895,6 +932,7 @@ function toGemini(msgs) {
     if (m.role === 'user') {
       const parts = [{ text: attText(m, true) || ' ' }];
       for (const a of imgs(m)) { const d = splitDataUrl(a.dataUrl); if (d) parts.push({ inlineData: { mimeType: d.mime, data: d.data } }); }
+      for (const a of [...medien(m, 'audio'), ...medien(m, 'video')]) { const d = splitDataUrl(a.dataUrl); if (d) parts.push({ inlineData: { mimeType: d.mime, data: d.data } }); }
       for (const a of pdfs(m)) parts.push({ inlineData: { mimeType: 'application/pdf', data: a.data } });
       push('user', parts);
     } else if (m.role === 'assistant') {
@@ -931,9 +969,107 @@ async function callGemini(o) {
   return { text, reasoning, toolCalls, usage, finish };
 }
 
-function callModel(o) {
+function callModelRoh(o) {
   const fn = { openai: callOpenAI, anthropic: callAnthropic, gemini: callGemini }[o.provider.type] || callOpenAI;
   return withProxyFallback(o.provider, pv => fn({ ...o, provider: pv }));
+}
+
+/* ===== Was versteht welches Modell? =====
+   Reihenfolge: eigene Angabe, Angabe des Anbieters, geladener Katalog, eingebauter Katalog. Fehlt alles, darf man es probieren und die App merkt sich das Ergebnis. */
+const ARTEN = { b: { wort: 'Bild', mz: 'Bilder', icon: 'eye' }, t: { wort: 'Ton', mz: 'Tonaufnahmen', icon: 'ton' }, v: { wort: 'Video', mz: 'Videos', icon: 'film' } };
+const ART_VON = { image: 'b', audio: 't', video: 'v' };
+const KAT_ORTE = [[/api\.openai\.com/, 'openai'], [/api\.anthropic\.com/, 'anthropic'], [/generativelanguage/, 'google'], [/api\.deepseek\.com/, 'deepseek'], [/openrouter\.ai/, 'openrouter'], [/api\.groq\.com/, 'groq'], [/api\.mistral\.ai/, 'mistral'], [/api\.x\.ai/, 'xai'], [/api\.moonshot\./, 'moonshotai'], [/bigmodel\.cn/, 'zhipuai'], [/api\.z\.ai/, 'zai'], [/dashscope/, 'alibaba'], [/siliconflow/, 'siliconflow'], [/together\.(xyz|ai)/, 'togetherai'], [/nvidia\.com/, 'nvidia'], [/ollama\.com/, 'ollama-cloud'], [/perplexity\.ai/, 'perplexity'], [/nano-gpt\.com/, 'nano-gpt']];
+const katOrt = p => (KAT_ORTE.find(([r]) => r.test(p?.baseUrl || '')) || [])[1];
+const auspacken = g => { const m = new Map(); for (const [z, l] of Object.entries(g || {})) for (const id of l.split(' ')) if (id) m.set(id, z); return m; };
+const stamm = id => id.toLowerCase().split('/').pop().replace(/[:@].*$/, '');
+const KAT = { fest: {}, neu: {}, alle: null };
+function imKatalog(p, id) {
+  const o = katOrt(p); if (o) { const n = KAT.neu[o]?.m; if (n && id in n) return n[id]; const f = KAT.fest[o] ||= auspacken(window.KATALOG?.anbieter?.[o]); if (f.has(id)) return f.get(id); }
+  if (!KAT.alle) { KAT.alle = new Map(); for (const [k, z] of auspacken(window.KATALOG?.modelle)) KAT.alle.set(stamm(k), z); }
+  return KAT.alle.get(stamm(id));
+}
+// Diese Formate kann die App über die Schnittstelle des Anbieters überhaupt schicken
+function wege(p) {
+  if (p.type === 'anthropic') return 'bp'; if (p.type === 'gemini') return 'btvp';
+  const u = p.baseUrl || ''; return /ollama\.com|11434|deepseek\.com|groq\.com|api\.x\.ai|perplexity|together/.test(u) ? 'b' : /api\.openai\.com|mistral\.ai/.test(u) ? 'bt' : 'btv';
+}
+const modellVon = r => getProv(r?.p)?.models.find(m => m.id === r.m);
+/** true: kann es. false: kann es nicht. undefined: nicht bekannt. */
+function kann(ref, art, liste) {
+  const p = getProv(ref?.p); if (!p) return undefined; const m = modellVon(ref) || {};
+  if (m.selbst && art in m.selbst) return m.selbst[art]; if (!wege(p).includes(art)) return false;
+  if (m.lern?.[art] === true) return true; const z = liste?.get(ref.m) ?? m.kann ?? imKatalog(p, ref.m) ?? (p.type === 'gemini' && /^gemini-/.test(ref.m) ? 'btvp' : p.type === 'anthropic' ? 'bp' : undefined);
+  return z == null ? m.lern?.[art] : z.includes(art);
+}
+const STOER_MS = 6 * 3600e3;
+const gestoert = (p, art) => art !== 't' && !!p?.stoerung && Date.now() - p.stoerung < STOER_MS;
+const kurzName = id => id.split('/').pop();
+/** Kleine Schilder unter dem Modellnamen */
+function schilder(ref, liste) {
+  const p = getProv(ref.p), l = Object.entries(ARTEN).filter(([a]) => kann(ref, a, liste)), un = kann(ref, 'b', liste) === undefined;
+  return h('span', { class: 'kann' }, l.map(([a, x]) => h('span', { class: 'ks' + (gestoert(p, a) ? ' stoer' : ''), title: gestoert(p, a) ? 'Beim letzten Versuch gestört' : null }, ic(x.icon, 13), x.wort + (gestoert(p, a) ? ' gestört' : ''))), un ? h('span', { class: 'ks leer' }, 'Bild: nicht bekannt') : !l.length ? h('span', { class: 'ks leer' }, 'nur Text') : null);
+}
+/** Auswahl „Alle, Bild, Ton, Video“ über einer Modellliste */
+function artFilter(start, on) {
+  let jetzt = start || ''; const b = h('div', { class: 'afilter' }), malen = () => { b.innerHTML = ''; for (const [a, t, i] of [['', 'Alle'], ...Object.entries(ARTEN).map(([k, x]) => [k, x.wort, x.icon])]) b.append(h('button', { class: 'chip' + (a === jetzt ? ' an' : ''), 'aria-pressed': String(a === jetzt), onclick: () => { jetzt = a; malen(); on(a); } }, i ? ic(i, 14) : null, t)); };
+  malen(); return b;
+}
+// Angaben, die manche Anbieter in ihrer Modellliste mitliefern
+const LISTEN = new Map();
+function ausAntwort(x) {
+  if (!isPlain(x)) return undefined; const mi = x.architecture?.input_modalities || x.input_modalities || x.modalities?.input, c = isPlain(x.capabilities) ? x.capabilities : null;
+  if (Array.isArray(mi)) { const s = mi.join(' '); return (/image/.test(s) || c?.vision ? 'b' : '') + (/audio/.test(s) || c?.audio_input ? 't' : '') + (/video/.test(s) || c?.video_input ? 'v' : '') + (/pdf|file/.test(s) || c?.pdf_upload ? 'p' : ''); }
+  if (c && 'vision' in c) return (c.vision ? 'b' : '') + (c.audio_input || c.audio ? 't' : '') + (c.video_input ? 'v' : '') + (c.pdf_upload ? 'p' : '');
+  if ('supports_image_in' in x) return (x.supports_image_in ? 'b' : '') + (x.supports_video_in ? 'v' : '');
+  return undefined;
+}
+/** Holt die Angaben zu einem Anbieter neu von models.dev. Übertragen wird nur der Name des Anbieters. */
+async function katalogHolen(p) {
+  const o = katOrt(p); if (!o) return false; const alt = KAT.neu[o]; if (alt && Date.now() - alt.versuch < 864e5) return false;
+  KAT.neu[o] = { ...(alt || { m: {} }), versuch: Date.now() };
+  try {
+    const r = await fetch(`https://models.dev/experimental/v2.0/providers/${o}.json`, { kiWeb: true, signal: timeoutSignal(15000) }); if (!r.ok) return false;
+    const j = await r.json(), m = {}; for (const [k, x] of Object.entries(j.models || {})) { const i = x?.modalities?.input; if (Array.isArray(i)) { const s = i.join(' '); m[x.id || k] = (/image/.test(s) ? 'b' : '') + (/audio/.test(s) ? 't' : '') + (/video/.test(s) ? 'v' : '') + (/pdf/.test(s) ? 'p' : ''); } }
+    if (!Object.keys(m).length) return false; KAT.neu[o] = { m, ts: Date.now(), versuch: Date.now() }; return true;
+  } catch (e) { console.warn('Katalog', e.message); return false; } finally { DB.put('kv', KAT.neu, 'katalog').catch(() => {}); }
+}
+const katStand = p => { const t = KAT.neu[katOrt(p)]?.ts; return t ? new Date(t).toLocaleDateString('de-DE') : (window.KATALOG?.stand || '').split('-').reverse().join('.'); };
+
+/* --- Medien in einer Anfrage --- */
+const artenIn = m => new Set((m?.attachments || []).map(a => ART_VON[a.type] || (a.type === 'pdf' && a.seiten?.length ? 'b' : '')).filter(Boolean));
+/** Nimmt heraus, was das Modell nicht versteht, und hinterlässt einen kurzen Hinweis im Text */
+const ohneArten = (msgs, weg) => msgs.map(m => (m.role !== 'user' || !(m.attachments || []).some(a => weg(ART_VON[a.type] || 'b', a)) ? m : { ...m, attachments: m.attachments.map(a => (ART_VON[a.type] && weg(ART_VON[a.type], a) ? { type: 'weg', name: a.name, path: a.path, art: ART_VON[a.type] } : a.seiten && weg('b', a) ? { ...a, seiten: undefined } : a)) }));
+/** Übersetzt Fehler, die mit Bildern oder dem Anbieter zu tun haben, in klares Deutsch */
+function deuten(e, ref, arten) {
+  if (!(e instanceof ApiError)) return null;
+  const p = getProv(ref.p) || { name: 'Der Anbieter' }, t = `${e.message} ${e.body || ''}`, nr = e.status ? ` (Fehler ${e.status})` : '', a = [...arten][0], mz = a ? ARTEN[a].mz : '', name = kurzName(ref.m);
+  if (/safety screening is temporarily unavailable/i.test(t)) return { art: a, stoerung: !!a, text: a ? `${p.name} nimmt gerade keine ${mz} an${nr}. Dort ist die Sicherheitsprüfung ausgefallen. Das liegt nicht an deiner Datei und nicht an der App. Reiner Text geht weiter.` : `Bei ${p.name} ist gerade die Sicherheitsprüfung ausgefallen${nr}. Bitte später noch einmal versuchen oder ein anderes Modell nehmen.` };
+  if (/safety screening/i.test(t)) return { art: a, text: `Die Sicherheitsprüfung von ${p.name} hat die Anfrage abgelehnt${nr}. Das passiert dort auch bei harmlosen Inhalten. Versuch es mit einem anderen Modell.` };
+  const M = '(?:multi-?modal|image|vision|audio|video|image_url|input_audio|video_url)', N = "(?:not|n't|no|cannot|unsupported|disabled|invalid|unknown|only text|text[- ]only)";
+  if (a && [0, 400, 404, 415, 422, 500, 501].includes(e.status) && new RegExp(`${N}.{0,80}${M}|${M}.{0,80}${N}|unknown variant|no endpoints found that support`, 'is').test(t) && !/too (?:large|big|many|long)|exceed|decod|corrupt|resolution|download|fetch|base64|rate limit|quota/i.test(t)) {
+    const soll = kann(ref, a);
+    return soll ? { art: a, text: `${name} hat die Datei abgelehnt${nr}, obwohl es ${mz} laut Katalog versteht. Versuch es noch einmal oder nimm ein anderes Modell.` } : { art: a, lern: true, text: `${name} versteht keine ${mz}. Nimm dafür ein anderes Modell.` };
+  }
+  if (e.status === 413 || (a && /too large|payload|request entity|exceeds? the (?:maximum|limit)/i.test(t))) return { art: a, text: `Die Anfrage ist für ${p.name} zu groß${nr}. Schick weniger oder kleinere Dateien.` };
+  if (e.status >= 500) return { art: a, text: `${p.name} ist gerade gestört oder überlastet${nr}. Bitte später noch einmal versuchen oder ein anderes Modell nehmen.` };
+  return null;
+}
+async function callModel(o) {
+  const ref = { p: o.provider.id, m: o.model }, u = o.messages.findLastIndex(m => m.role === 'user'), ms = ohneArten(o.messages, a => kann(ref, a) === false);
+  const alle = new Set(ms.flatMap(m => [...artenIn(m)])), jetzt = artenIn(ms[u]); let was = false;
+  const los = messages => callModelRoh({ ...o, messages, onText: t => { was = true; o.onText(t); }, onReasoning: t => { was = true; o.onReasoning(t); } });
+  const merken = f => { const m = modellVon(ref), p = getProv(ref.p); if (m && p && f(m, p)) saveProviders(); };
+  try {
+    const r = await los(ms);
+    if (alle.size) merken((m, p) => { let neu = false; for (const a of alle) if (kann(ref, a) !== true) { (m.lern ||= {})[a] = true; neu = true; } if (p.stoerung) { delete p.stoerung; neu = true; } return neu; });
+    return r;
+  } catch (e) {
+    if (o.signal?.aborted) throw e; const d = deuten(e, ref, jetzt.size ? jetzt : alle); if (!d) throw e;
+    if (d.lern) merken(m => { (m.lern ||= {})[d.art] = false; return true; }); if (d.stoerung) merken((m, p) => { p.stoerung = Date.now(); return true; });
+    // Nur alte Medien weiter oben im Chat stören: ohne sie noch einmal
+    if (d.art && alle.size && !jetzt.size && !was) { o.onNote?.(`Ältere ${[...alle].map(a => ARTEN[a].mz).join(' und ')} aus diesem Chat wurden weggelassen, weil ${d.lern ? 'dieses Modell sie nicht versteht' : 'der Anbieter sie gerade nicht annimmt'}.`); return los(ohneArten(ms, () => true)); }
+    e.deutung = d; throw e;
+  }
 }
 
 function listModels(p) { return withProxyFallback(p, listModelsRaw); }
@@ -948,9 +1084,10 @@ async function listModelsRaw(p) {
     if (!r.ok) throw new ApiError(r.status, await r.text());
     return ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
   }
-  const r = await fetch(joinUrl(baseOf(p), '/models'), { headers: p.apiKey ? { Authorization: 'Bearer ' + p.apiKey } : {} });
+  const r = await fetch(joinUrl(baseOf(p), '/models' + (/nano-gpt\.com/.test(p.baseUrl) ? '?detailed=true' : '')), { headers: p.apiKey ? { Authorization: 'Bearer ' + p.apiKey } : {} });
   if (!r.ok) throw new ApiError(r.status, await r.text());
   const j = await r.json(); const arr = j.data || j.models || j;
+  LISTEN.set(p.id, new Map(arr.map(x => [x?.id || x?.name, ausAntwort(x)]).filter(x => x[0] && x[1] != null)));
   return arr.map(x => (typeof x === 'string' ? x : x.id || x.name)).filter(Boolean).sort();
 }
 
@@ -1198,28 +1335,36 @@ function select(options, value, on) {
   const s = h('select', { class: 'inp', onchange: e => on(e.target.value) }, options.map(([v, l]) => h('option', { value: v }, l)));
   s.value = value; return s;
 }
-function pickModel({ title = 'Modell wählen', current, multi = false, selected = [], onDone }) {
+function pickModel({ title = 'Modell wählen', current, multi = false, selected = [], onDone, art = '', text, extra }) {
   const q = h('input', { class: 'inp', placeholder: 'Modell suchen …' });
   const list = h('div', { class: 'mlist' });
-  const sel = new Set(selected.map(refKey));
+  const sel = new Set(selected.map(refKey)); let filter = art;
+  const fl = artFilter(art, a => { filter = a; draw(); });
   let modal;
   const draw = () => {
     list.innerHTML = ''; const f = q.value.toLowerCase();
     for (const p of S.providers) {
       if (!p.enabled) continue;
-      const ms = p.models.filter(m => (m.id + ' ' + p.name).toLowerCase().includes(f));
+      const ms = p.models.filter(m => (m.id + ' ' + p.name).toLowerCase().includes(f) && (!filter || kann({ p: p.id, m: m.id }, filter)));
       if (!ms.length) continue;
       list.append(h('div', { class: 'mgroup' }, p.name));
       for (const m of ms) {
         const ref = { p: p.id, m: m.id }, k = refKey(ref);
         const on = multi ? sel.has(k) : current && refKey(current) === k;
-        list.append(h('div', { class: 'mrow' + (on ? ' on' : ''), onclick: () => { if (multi) { sel.has(k) ? sel.delete(k) : sel.add(k); draw(); } else { modal.close(); onDone(ref); } } }, multi ? h('span', { class: 'cb' }, sel.has(k) ? '✓' : '') : null, h('span', null, m.id)));
+        list.append(h('div', { class: 'mrow' + (on ? ' on' : ''), onclick: () => { if (multi) { sel.has(k) ? sel.delete(k) : sel.add(k); draw(); } else { modal.close(); onDone(ref); } } }, multi ? h('span', { class: 'cb' }, sel.has(k) ? '✓' : '') : null, h('span', { class: 'mn' }, h('span', null, m.id), schilder(ref))));
       }
     }
-    if (!list.children.length) list.append(h('p', { class: 'dim pad' }, 'Keine Modelle gefunden. Aktiviere einen Anbieter und füge Modelle hinzu (Einstellungen → Anbieter).'));
+    if (!list.children.length && filter && !f) list.append(h('p', { class: 'dim pad' }, `Keines deiner Modelle versteht ${ARTEN[filter].mz}. Geh zu Einstellungen → Anbieter → „Modelle laden“ und tippe dort oben auf „${ARTEN[filter].wort}“.${filter === 'b' ? ' Bei DeepSeek ist es zum Beispiel deepseek-flash.' : ' Google Gemini versteht zum Beispiel Bild, Ton und Video.'}`), h('button', { class: 'btn', onclick: () => { modal.close(); S.view = 'settings'; S.tab = 'providers'; render(); } }, 'Zu den Anbietern'));
+    else if (!list.children.length) list.append(h('p', { class: 'dim pad' }, 'Keine Modelle gefunden. Aktiviere einen Anbieter und füge Modelle hinzu (Einstellungen → Anbieter).'));
   };
   q.oninput = draw; draw();
-  modal = openModal({ title, body: h('div', null, q, list), buttons: multi ? [{ label: 'Abbrechen' }, { label: 'Fertig', primary: true, onClick: () => onDone([...sel].map(parseKey)) }] : [{ label: 'Abbrechen' }] });
+  modal = openModal({ title, body: h('div', null, text ? h('p', { class: 'mtext' }, text) : null, q, fl, list), buttons: extra ? [{ label: 'Abbrechen' }, extra] : multi ? [{ label: 'Abbrechen' }, { label: 'Fertig', primary: true, onClick: () => onDone([...sel].map(parseKey)) }] : [{ label: 'Abbrechen' }] });
+  // Unbekannte oder ältere Angaben im Hintergrund nachladen
+  for (const p of S.providers) if (p.enabled && (p.models.some(m => kann({ p: p.id, m: m.id }, 'b') === undefined) || Date.now() - (KAT.neu[katOrt(p)]?.ts || Date.parse(window.KATALOG?.stand) || 0) > 14 * 864e5)) katalogHolen(p).then(neu => { if (neu && list.isConnected) draw(); });
+}
+/** Modell suchen, das ein Format versteht */
+function modellFuer(chat, art, text, dann, extra) {
+  pickModel({ title: `Modell mit ${ARTEN[art].wort}`, art, text, current: resolveModel(chat), extra, onDone: async r => { chat.model = r; await saveChat(chat); render(); dann?.(); } });
 }
 
 /* ===== Modell-/Agenten-Auflösung ===== */
@@ -1334,7 +1479,7 @@ async function runChatInner(chat) {
         if (res.raw) rawBlocks.set(am.id, res.raw);
         am.toolCalls = last ? [] : res.toolCalls || []; am.usage = res.usage; am.finish = res.finish;
       } catch (e) {
-        if (ctrl.signal.aborted) am.aborted = true; else { am.error = errText(e); console.error(e); }
+        if (ctrl.signal.aborted) am.aborted = true; else { const d = e.deutung; am.error = d?.text || errText(e); if (d) { am.roh = errText(e); if (d.art) am.wechsel = d.art; } console.error(e); }
       }
       am.ms = Date.now() - t0; live.flush();
       if (am.aborted && !am.content && !am.reasoning && !am.toolCalls.length) chat.messages.splice(chat.messages.indexOf(am), 1);
@@ -1365,6 +1510,8 @@ function doSend() {
   const chat = curChat(); if (!chat || S.running.has(chat.id)) return;
   const text = S.draft.trim(); if (!text && !S.pending.length) return;
   if (!ensureReady(chat)) return;
+  const nicht = unpassend(chat);
+  if (nicht.length) { const a = nicht[0]; return modellFuer(chat, a, `${kurzName(resolveModel(chat).m)} versteht keine ${ARTEN[a].mz}. Wähle ein Modell, dann wird die Nachricht damit gesendet.`, () => doSend(), { label: `Ohne ${ARTEN[a].wort} senden`, onClick: () => { S.pending = S.pending.filter(x => !artenIn({ attachments: [x] }).has(a)); renderPending(); doSend(); } }); }
   chat.messages.push({ id: uid(), role: 'user', content: text, attachments: S.pending.slice(), ts: Date.now() });
   if (chat.title === 'Neuer Chat') chat.title = (text || S.pending[0]?.name || 'Chat').replace(/\s+/g, ' ').slice(0, 48);
   chat.updatedAt = Date.now(); S.draft = ''; S.pending = []; S.stick = true;
@@ -1459,8 +1606,31 @@ async function pdfToText(buf) {
     out += (pdf.numPages > 1 ? `\n--- Seite ${n} ---\n` : '') + pg + '\n';
   }
   pdf.destroy && pdf.destroy();
+  if (!out.replace(/--- Seite \d+ ---/g, '').trim()) return ''; // nur Bilder, also ein Scan
   if (out.length > 200000) out = out.slice(0, 200000) + '\n…[gekürzt]';
   return out.trim();
+}
+const MEDIEN_MAX = 20e6;
+/** Gescannte PDFs: Seiten als Bilder, damit jedes Modell mit Bildfunktion sie lesen kann */
+async function pdfSeiten(buf, max = 10) {
+  const lib = await loadPdfjs(), pdf = await lib.getDocument({ data: buf }).promise, l = []; l.gesamt = pdf.numPages;
+  for (let n = 1; n <= Math.min(max, pdf.numPages); n++) {
+    const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: Math.min(4, 1600 / Math.max(v1.width, v1.height)) }), c = document.createElement('canvas');
+    c.width = Math.round(v.width); c.height = Math.round(v.height); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: x, viewport: v }).promise; l.push(c.toDataURL('image/jpeg', 0.8)); c.width = c.height = 0;
+  }
+  pdf.destroy && pdf.destroy(); return l;
+}
+/** MP3 und WAV verstehen alle Anbieter. Anderes (M4A, OGG, WhatsApp) wird zu WAV mit 16 kHz, einem Kanal. */
+async function tonDaten(f) {
+  const buf = await f.arrayBuffer(); if (/mpeg|mp3/.test(f.type) || /\.mp3$/i.test(f.name)) return 'data:audio/mpeg;base64,' + b64OfBuffer(buf); if (/\.wav$/i.test(f.name) && f.size < 3e6) return 'data:audio/wav;base64,' + b64OfBuffer(buf);
+  const klar = t => Object.assign(new Error(t), { klar: true });
+  const ac = new OfflineAudioContext(1, 1, 16000); let a; try { a = await ac.decodeAudioData(buf); } catch { throw klar('Diese Tondatei lässt sich nicht lesen: ' + f.name); }
+  const n = a.length; if (n * 2 > MEDIEN_MAX) throw klar(`Die Aufnahme ist zu lang (${Math.round(a.duration / 60)} Minuten). Möglich sind etwa 10 Minuten.`);
+  const o = new DataView(new ArrayBuffer(44 + n * 2)), s = (p, t) => [...t].forEach((c, i) => o.setUint8(p + i, c.charCodeAt(0))), K = [...Array(a.numberOfChannels)].map((_, i) => a.getChannelData(i));
+  s(0, 'RIFF'); o.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); o.setUint32(16, 16, true); o.setUint16(20, 1, true); o.setUint16(22, 1, true); o.setUint32(24, 16000, true); o.setUint32(28, 32000, true); o.setUint16(32, 2, true); o.setUint16(34, 16, true); s(36, 'data'); o.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { let v = 0; for (const c of K) v += c[i]; o.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v / K.length)) * 32767, true); }
+  return 'data:audio/wav;base64,' + b64OfBuffer(o.buffer);
 }
 async function addFiles(files) {
   for (const f of files) {
@@ -1473,21 +1643,33 @@ async function addFiles(files) {
         toast('PDF wird gelesen …');
         const buf = await f.arrayBuffer();
         let text = ''; try { text = await pdfToText(buf.slice(0)); } catch (e) { console.warn(e); }
-        S.pending.push({ type: 'pdf', name: f.name, text, data: b64OfBuffer(buf), size: f.size });
-        if (!text.trim()) toast('Kein Text im PDF gefunden (Scan?). Nur Claude/Gemini können es direkt lesen.');
+        const a = { type: 'pdf', name: f.name, text, data: b64OfBuffer(buf), size: f.size };
+        if (!text.trim()) { toast('Gescanntes PDF, die Seiten werden als Bilder vorbereitet …'); try { a.seiten = await pdfSeiten(buf.slice(0)); } catch (e) { console.warn(e); } }
+        S.pending.push(a);
+        if (a.seiten?.length) toast(a.seiten.gesamt > a.seiten.length ? `Gescanntes PDF: Die ersten ${a.seiten.length} von ${a.seiten.gesamt} Seiten gehen als Bilder mit.` : `Gescanntes PDF: ${a.seiten.length} ${a.seiten.length === 1 ? 'Seite geht als Bild' : 'Seiten gehen als Bilder'} mit.`);
+        else if (!text.trim()) toast('In diesem PDF ist kein Text lesbar.');
+      }
+      else if (f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(f.name)) {
+        if (f.size > MEDIEN_MAX) { toast('Video zu groß (max. 20 MB): ' + f.name); continue; }
+        S.pending.push({ type: 'video', name: f.name, size: f.size, dataUrl: `data:${f.type || 'video/mp4'};base64,` + b64OfBuffer(await f.arrayBuffer()) });
+      }
+      else if (f.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|opus|flac|aac)$/i.test(f.name)) {
+        if (f.size > MEDIEN_MAX) { toast('Tondatei zu groß (max. 20 MB): ' + f.name); continue; }
+        toast('Ton wird vorbereitet …'); S.pending.push({ type: 'audio', name: f.name, size: f.size, dataUrl: await tonDaten(f) });
       }
       else if (f.size < 2e6 && (f.type.startsWith('text/') || f.type === 'application/json' || /\.(txt|md|csv|json|js|ts|py|html|css|xml|yml|yaml|ini|log|sql|sh|c|cpp|h|java|cs|go|rs|php|tex)$/i.test(f.name))) {
         let t = await f.text(); if (t.length > 200000) t = t.slice(0, 200000) + '\n…[gekürzt]';
         S.pending.push({ type: 'text', name: f.name, text: t });
       } else toast('Nicht unterstützt: ' + f.name);
-    } catch { toast('Fehler bei ' + f.name); }
+    } catch (e) { toast(e.klar ? e.message : 'Fehler bei ' + f.name); }
     NATIVE?.X.remember(f, n0);
   }
   renderPending();
 }
 function renderPending() {
-  if (!UI.pend) return; UI.pend.innerHTML = '';
-  S.pending.forEach((a, i) => UI.pend.append(h('div', { class: 'pchip' }, a.type === 'image' ? h('img', { src: a.dataUrl }) : '📄', h('span', null, a.name), h('button', { class: 'ib sm', onclick: () => { S.pending.splice(i, 1); renderPending(); } }, ic('x', 14)))));
+  if (!UI.pend) return; UI.pend.innerHTML = ''; const chat = curChat(), nicht = chat ? unpassend(chat) : [];
+  S.pending.forEach((a, i) => UI.pend.append(h('div', { class: 'pchip' + ([...artenIn({ attachments: [a] })].some(x => nicht.includes(x)) ? ' nicht' : '') }, a.type === 'image' ? h('img', { src: a.dataUrl }) : a.type === 'audio' ? ic('ton', 15) : a.type === 'video' ? ic('film', 15) : '📄', h('span', null, a.name), h('button', { class: 'ib sm', 'aria-label': 'Entfernen', onclick: () => { S.pending.splice(i, 1); renderPending(); } }, ic('x', 14)))));
+  if (nicht.length) UI.pend.append(h('div', { class: 'pwarn' }, h('span', null, `${kurzName(resolveModel(chat).m)} versteht keine ${nicht.map(a => ARTEN[a].mz).join(' und ')}.`), h('button', { class: 'btn sm', onclick: () => modellFuer(chat, nicht[0], 'Diese Modelle können es:') }, 'Modell wechseln')));
 }
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, innerHeight * 0.35) + 'px'; }
 function focusInput() { setTimeout(() => UI.ta && UI.ta.focus(), 60); }
@@ -1558,7 +1740,7 @@ function buildChatMain() {
     h('button', { class: 'ib mob', title: 'Chats', onclick: () => { S.panelOpen = true; render(); } }, ic('menu')),
     h('button', { class: 'chip', onclick: () => pickAgent(chat) }, h('span', null, agent.emoji), h('span', { class: 'cl' }, agent.name), ic('chev', 14)),
     h('div', { class: 'sp' }),
-    h('button', { class: 'chip', onclick: () => pickModel({ current: model, onDone: async r => { chat.model = r; await saveChat(chat); render(); } }) }, model ? [h('span', { class: 'cl' }, modelLabel(model)), h('span', { class: 'dim' }, provName(model.p))] : 'Modell wählen', ic('chev', 14)),
+    h('button', { class: 'chip', onclick: () => pickModel({ current: model, onDone: async r => { chat.model = r; await saveChat(chat); render(); } }) }, model ? [kann(model, 'b') ? h('span', { class: 'ks nur', title: 'Versteht Bilder' }, ic('eye', 14)) : null, h('span', { class: 'cl' }, kurzName(model.m)), h('span', { class: 'dim' }, provName(model.p))] : 'Modell wählen', ic('chev', 14)),
     h('button', { class: 'ib mob', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')));
   const msgs = h('div', { class: 'msgs style-' + S.settings.msgStyle }); UI.msgs = msgs;
   msgs.addEventListener('scroll', () => { S.stick = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 90; });
@@ -1575,11 +1757,11 @@ function buildComposer(chat) {
     }
   });
   ta.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
-  const file = h('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,application/pdf,.pdf,text/*,.md,.csv,.json,.js,.py,.html,.css,.xml,.yml,.yaml,.log,.sql,.sh' + (NATIVE ? ',.xlsx,.docx,.pptx' : ''), onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } });
+  const file = h('input', { type: 'file', multiple: true, hidden: true, onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } }); UI.file = file;
   UI.pend = h('div', { class: 'pend' });
-  UI.sendBtn = h('button', { class: 'send', onclick: () => { const c = S.running.get(chat.id); if (c) c.abort(); else doSend(); } });
+  UI.sendBtn = h('button', { class: 'send', 'aria-label': 'Senden', onclick: () => { const c = S.running.get(chat.id); if (c) c.abort(); else doSend(); } });
   const box = h('div', { class: 'cbox' }, UI.pend, ta, h('div', { class: 'ctools' },
-    h('button', { class: 'ib', title: 'Datei oder Bild anhängen', onclick: () => file.click() }, ic('clip')), file,
+    h('button', { class: 'ib', title: 'Datei oder Bild anhängen', 'aria-label': 'Datei oder Bild anhängen', onclick: () => anhangMenue(chat) }, ic('clip')), file,
     NATIVE ? null : h('button', { class: 'ib', title: 'Neuer Chat', onclick: () => newChat() }, ic('plus')),
     NATIVE ? h('button', { class: 'ib', title: 'Diktieren', 'aria-label': 'Diktieren', onclick: () => NATIVE.send({ t: 'listen' }) }, ic('mic')) : null,
     NATIVE ? NATIVE.X.chip(chat) : null,
@@ -1592,6 +1774,26 @@ function buildComposer(chat) {
   setTimeout(() => autosize(ta)); renderPending(); updateRunUI();
   return h('div', { class: 'composer' }, h('div', { class: 'cin' }, box));
 }
+const DOKU = 'text/*,application/json,.md,.csv,.json,.js,.py,.html,.css,.xml,.yml,.yaml,.log,.sql,.sh';
+/** Menü hinter der Büroklammer: Was das Modell nicht versteht, ist grau und nennt den Grund */
+function anhangMenue(chat) {
+  const ref = resolveModel(chat), name = ref ? kurzName(ref.m) : 'Das Modell', p = getProv(ref?.p); let m;
+  const waehlen = accept => { UI.file.accept = accept; UI.file.click(); };
+  const zeile = (icon, titel, info, accept, art) => {
+    const k = art ? kann(ref, art) : true, aus = k === false, st = art && !aus && gestoert(p, art);
+    return h('button', { class: 'azeile' + (aus ? ' aus' : ''), onclick: () => { m.close(); if (aus) modellFuer(chat, art, `${name} versteht keine ${ARTEN[art].mz}. Diese Modelle können es:`, () => waehlen(accept)); else waehlen(accept); } },
+      h('span', { class: 'ai' }, ic(icon, 20)), h('span', { class: 'at' }, h('b', null, titel), h('span', { class: 'dim sm' }, aus ? `Dieses Modell versteht keine ${ARTEN[art].mz}.` : st ? `${p.name} hatte damit zuletzt eine Störung. Du kannst es trotzdem versuchen.` : k === undefined ? 'Nicht bekannt, ob dieses Modell das kann. Probier es einfach.' : info)), aus ? h('span', { class: 'chip' }, 'Wechseln') : null);
+  };
+  const scan = p && (p.type !== 'openai' || kann(ref, 'b'));
+  m = openModal({ title: 'Anhängen', body: h('div', { class: 'amenue' }, h('p', { class: 'dim sm', style: { margin: '0 0 .3rem' } }, 'Modell: ' + name),
+    zeile('bild', 'Foto oder Bild', NATIVE ? 'Kamera, Galerie oder Datei' : 'Galerie oder Datei', 'image/*', 'b'),
+    zeile('seite', 'PDF', scan ? 'Mit Text oder gescannt' : 'Nur mit lesbarem Text. Für gescannte Seiten brauchst du ein Modell mit Bild.', 'application/pdf'),
+    zeile('clip', 'Dokument oder Text', NATIVE ? 'Word, Excel, PowerPoint, CSV, Text, Code' : 'CSV, Text, Code', DOKU + (NATIVE ? ',.xlsx,.docx,.pptx' : '')),
+    zeile('ton', 'Ton', 'MP3, M4A, WAV, Sprachnachricht', 'audio/*', 't'),
+    zeile('film', 'Video', 'MP4, bis 20 MB', 'video/*', 'v')) });
+}
+/** Welche Anhänge versteht das gewählte Modell nicht? */
+function unpassend(chat) { const ref = resolveModel(chat); return ref ? [...new Set(S.pending.flatMap(a => [...artenIn({ attachments: [a] })]))].filter(a => kann(ref, a) === false) : []; }
 function emptyState() {
   const chat = curChat(), agent = getAgent(chat?.agentId), anyProv = S.providers.some(p => p.enabled && p.models.length);
   return h('div', { class: 'empty' }, h('div', { class: 'big' }, agent.emoji), h('h2', null, agent.name),
@@ -1624,7 +1826,7 @@ function renderMessages() {
   if (S.stick) box.scrollTop = box.scrollHeight;
 }
 function userTurn(chat, m) {
-  const atts = (m.attachments || []).length ? h('div', { class: 'atts' }, m.attachments.map(a => (a.type === 'image' ? h('div', { class: 'att' }, h('img', { src: a.dataUrl, alt: a.name || '' })) : h('div', { class: 'att file' }, '📄 ' + a.name)))) : null;
+  const atts = (m.attachments || []).length ? h('div', { class: 'atts' }, m.attachments.map(a => (a.type === 'image' ? h('div', { class: 'att' }, h('img', { src: a.dataUrl, alt: a.name || '' })) : a.type === 'audio' ? h('div', { class: 'att med' }, h('span', null, ic('ton', 14), a.name), h('audio', { controls: true, preload: 'metadata', src: a.dataUrl })) : a.type === 'video' ? h('div', { class: 'att med' }, h('video', { controls: true, preload: 'metadata', src: a.dataUrl })) : h('div', { class: 'att file' }, '📄 ' + a.name)))) : null;
   return h('div', { class: 'turn user' }, h('div', { class: 'av' }, 'Du'), h('div', { class: 'tb' },
     h('div', { class: 'tn' }, h('b', null, 'Du'), h('span', null, fmtTime(m.ts))), atts,
     m.content ? h('div', { class: 'txt' }, h('div', { class: 'utx' }, m.content)) : null,
@@ -1647,7 +1849,7 @@ function aiTurn(chat, t, isLast, running) {
   const ams = t.msgs.filter(m => m.role === 'assistant'), last = ams[ams.length - 1], ref = last?.model, agent = getAgent(chat.agentId);
   const toolMsgs = Object.fromEntries(t.msgs.filter(m => m.role === 'tool').map(m => [m.toolCallId, m]));
   const live = running && isLast;
-  const parts = ams.map(m => aiPart(m, toolMsgs, live && m === last));
+  const parts = ams.map(m => aiPart(m, toolMsgs, live && m === last, isLast && !live && m === last ? chat : null));
   const tokens = ams.reduce((s, m) => s + (m.usage ? (m.usage.in || 0) + (m.usage.out || 0) : 0), 0), cached = ams.reduce((s, m) => s + (m.usage?.cache || 0), 0), hasCache = ams.some(m => m.usage && m.usage.cache != null), inTok = ams.reduce((s, m) => s + (m.usage?.in || 0), 0), ms = ams.reduce((s, m) => s + (m.ms || 0), 0);
   const meta = [ref ? provName(ref.p) : null, last ? fmtTime(last.ts) : null].filter(Boolean).join(' · ');
   const stat = !live && (tokens || ms) ? [tokens ? tokens.toLocaleString('de-DE') + ' Tokens' : null, hasCache && inTok ? Math.min(100, Math.round(cached / inTok * 100)) + ' % Cache' : null, speed(ams), ms ? sek(ms) : null, last?.think ? 'Denken: ' + thinkLabel(last.think) : null].filter(Boolean).join(' · ') : '';
@@ -1662,12 +1864,16 @@ function aiTurn(chat, t, isLast, running) {
 const folds = new Map();
 const foldable = (id, el, open) => { el.open = folds.has(id) ? folds.get(id) : !!open; el.querySelector('summary').addEventListener('click', () => folds.set(id, !el.open)); return el; };
 const thinkOpenNow = (m, live) => { const v = S.settings.thinkOpen; return v === true || (v !== 'zu' && live && !m.content); };
-function aiPart(m, toolMsgs, live) {
+function fehlerKasten(m, chat) {
+  return h('div', { class: 'err' }, m.error, m.roh ? foldable('f' + m.id, h('details', { class: 'roh' }, h('summary', null, 'Meldung des Anbieters'), h('div', null, m.roh)), false) : null,
+    m.wechsel && chat ? h('button', { class: 'btn sm', onclick: () => modellFuer(chat, m.wechsel, 'Die Frage wird mit dem neuen Modell noch einmal gestellt.', () => regenerate(chat)) }, 'Mit anderem Modell versuchen') : null);
+}
+function aiPart(m, toolMsgs, live, chat) {
   const th = h('details', { class: 'think' }, h('summary', null, live && !m.content ? 'Denkt nach …' : 'Denkprozess'), h('div', { class: 'think-body' }, m.reasoning || ''));
   foldable('d' + m.id, th, thinkOpenNow(m, live)); th.hidden = !m.reasoning;
   return h('div', { class: 'part' + (live ? ' live' : ''), 'data-mid': m.id }, th, h('div', { class: 'txt', html: md(m.content) }),
     (m.toolCalls || []).map(tc => toolCard(tc, toolMsgs[tc.id])),
-    m.note ? h('div', { class: 'note' }, m.note) : null, m.error ? h('div', { class: 'err' }, m.error) : null, m.aborted ? h('div', { class: 'note' }, '⏹ Abgebrochen') : null);
+    m.note ? h('div', { class: 'note' }, m.note) : null, m.error ? fehlerKasten(m, chat) : null, m.aborted ? h('div', { class: 'note' }, '⏹ Abgebrochen') : null);
 }
 function toolCard(tc, tm) {
   const def = TOOLS[tc.name], st = tm ? tm.status : 'running';
@@ -1718,7 +1924,7 @@ async function runCompare() {
       if (!p.apiKey && !p.noKey) throw new Error('API-Schlüssel für ' + p.name + ' fehlt.');
       const res = await callModel({ provider: p, model: r.ref.m, system: C.system.trim(), messages: [{ role: 'user', content: C.prompt }], tools: [], temperature: null, signal: ctrl.signal, onText: t => { r.first ??= Date.now() - r.t0; r.text += t; sched(); }, onReasoning: t => { r.first ??= Date.now() - r.t0; r.reasoning += t; sched(); } });
       r.usage = res.usage; r.status = 'done';
-    } catch (e) { r.status = 'done'; if (!ctrl.signal.aborted) r.error = errText(e); }
+    } catch (e) { r.status = 'done'; if (!ctrl.signal.aborted) r.error = e.deutung?.text || errText(e); }
     r.ms = Date.now() - r.t0;
   }));
   C.ctrl = null; drawCompare(); busy(-1); NATIVE?.send({ t: 'done', v: 'Vergleich ist fertig' });
@@ -1803,7 +2009,7 @@ function settingsProviders() {
     const key = h('input', { class: 'inp', type: 'password', value: p.apiKey, placeholder: p.noKey ? '(optional)' : 'API-Schlüssel', autocomplete: 'off', oninput: e => { p.apiKey = e.target.value.trim(); dSaveProviders(); } });
     const status = h('div', { class: 'status' });
     const chips = h('div', { class: 'mchips' });
-    const drawChips = () => { chips.innerHTML = ''; p.models.forEach(m => chips.append(h('span', { class: 'mchip' }, m.id, h('button', { title: 'Entfernen', onclick: () => { p.models = p.models.filter(x => x.id !== m.id); saveProviders(); drawChips(); } }, '✕')))); if (!p.models.length) chips.append(h('span', { class: 'dim sm' }, 'Keine Modelle – „Modelle laden“ oder unten eintragen.')); };
+    const drawChips = () => { chips.innerHTML = ''; p.models.forEach(m => chips.append(h('span', { class: 'mchip' }, h('button', { class: 'mcn', title: 'Was kann dieses Modell?', onclick: () => modellKann(p, m, drawChips) }, h('span', null, m.id), schilder({ p: p.id, m: m.id })), h('button', { title: 'Entfernen', onclick: () => { p.models = p.models.filter(x => x.id !== m.id); saveProviders(); drawChips(); } }, '✕')))); if (!p.models.length) chips.append(h('span', { class: 'dim sm' }, 'Keine Modelle – „Modelle laden“ oder unten eintragen.')); };
     drawChips();
     const add = h('input', { class: 'inp', placeholder: 'Modellname eintragen, Enter drücken', onkeydown: e => { if (e.key === 'Enter' && e.target.value.trim()) { const id = e.target.value.trim(); if (!p.models.some(m => m.id === id)) p.models.push({ id }); e.target.value = ''; saveProviders(); drawChips(); } } });
     detail.append(...[
@@ -1819,7 +2025,7 @@ function settingsProviders() {
         h('button', { class: 'btn', onclick: () => loadModelsDialog(p, drawDetail) }, 'Modelle laden')),
       status,
       workerBlock(p, drawDetail),
-      h('div', { class: 'field' }, h('label', null, 'Modelle'), chips, add),
+      h('div', { class: 'field' }, h('label', null, 'Modelle'), chips, add, h('div', { class: 'dim sm', style: { marginTop: '.3rem' } }, 'Tippe auf ein Modell, um zu sehen oder zu ändern, was es versteht.')),
       p.builtin ? h('button', { class: 'btn sm', onclick: () => { const pr = PRESET_PROVIDERS.find(x => x.id === p.id); p.baseUrl = pr.baseUrl; p.type = pr.type; saveProviders(); drawDetail(); toast('Adresse zurückgesetzt'); } }, 'Adresse zurücksetzen') : h('button', { class: 'btn danger', onclick: async () => { if (await confirmDialog('Anbieter löschen?', '„' + p.name + '“ wird entfernt.', 'Löschen')) { S.providers = S.providers.filter(x => x.id !== p.id); S.provSel = null; await saveProviders(); render(); } } }, 'Anbieter löschen')].filter(Boolean));
   };
   drawList(); drawDetail(); wrap.append(listEl, detail); return wrap;
@@ -1847,14 +2053,27 @@ function addCustomProvider() {
       S.providers.push(p); S.provSel = p.id; await saveProviders(); render();
     } }] });
 }
+/** Was versteht das Modell? Von Hand änderbar, falls die Angabe nicht stimmt */
+function modellKann(p, m, fertig) {
+  const ref = { p: p.id, m: m.id }, body = h('div', null, h('p', { class: 'mtext' }, m.id));
+  for (const [a, x] of Object.entries(ARTEN)) {
+    const weg = wege(p).includes(a), s = m.selbst; delete m.selbst; const k = kann(ref, a); if (s) m.selbst = s;
+    const auto = !weg ? 'nein, über diesen Anbieter nicht' : k === undefined ? 'nicht bekannt' : k ? 'ja' : 'nein';
+    body.append(srow(x.wort, weg ? select([['', `Automatisch (${auto})`], ['1', 'Ja'], ['0', 'Nein']], m.selbst && a in m.selbst ? (m.selbst[a] ? '1' : '0') : '', v => { const n = { ...(m.selbst || {}) }; if (v === '') delete n[a]; else n[a] = v === '1'; if (Object.keys(n).length) m.selbst = n; else delete m.selbst; if (v === '' && m.lern) delete m.lern[a]; saveProviders(); fertig(); }) : h('span', { class: 'dim sm' }, auto)));
+  }
+  body.append(h('p', { class: 'dim sm' }, 'PDF, Word, Excel und Text gehen mit jedem Modell, weil die App den Text ausliest.'), h('p', { class: 'dim sm' }, `Automatische Angaben aus models.dev, Stand ${katStand(p) || 'unbekannt'}, und aus deinen eigenen Versuchen.`));
+  openModal({ title: 'Was versteht dieses Modell?', body, buttons: [{ label: 'Fertig', primary: true }] });
+}
 async function loadModelsDialog(p, redraw) {
   toast('Lade Modelle …');
-  let ids; try { ids = await listModels(p); } catch (e) { return toast(errText(e).slice(0, 160)); }
+  let ids, q, list, draw; katalogHolen(p).then(neu => { if (neu && list?.isConnected) draw(); });
+  try { ids = await listModels(p); } catch (e) { return toast(errText(e).slice(0, 160)); }
   const sel = new Set(p.models.map(m => m.id));
-  const q = h('input', { class: 'inp', placeholder: ids.length + ' Modelle – suchen …' }), list = h('div', { class: 'mlist' });
-  const draw = () => { list.innerHTML = ''; const f = q.value.toLowerCase(); ids.filter(i => i.toLowerCase().includes(f)).forEach(id => list.append(h('div', { class: 'mrow' + (sel.has(id) ? ' on' : ''), onclick: () => { sel.has(id) ? sel.delete(id) : sel.add(id); draw(); } }, h('span', { class: 'cb' }, sel.has(id) ? '✓' : ''), id))); };
+  const kn = LISTEN.get(p.id), da = (id, a) => kann({ p: p.id, m: id }, a, kn); let filter = '';
+  q = h('input', { class: 'inp', placeholder: ids.length + ' Modelle – suchen …' }); list = h('div', { class: 'mlist' });
+  draw = () => { list.innerHTML = ''; const f = q.value.toLowerCase(), l = ids.filter(i => i.toLowerCase().includes(f) && (!filter || da(i, filter))); if (!l.length) list.append(h('p', { class: 'dim pad' }, filter ? `Kein Modell gefunden, von dem bekannt ist, dass es ${ARTEN[filter].mz} versteht.` : 'Keine Modelle gefunden.')); l.forEach(id => list.append(h('div', { class: 'mrow' + (sel.has(id) ? ' on' : ''), onclick: () => { sel.has(id) ? sel.delete(id) : sel.add(id); draw(); } }, h('span', { class: 'cb' }, sel.has(id) ? '✓' : ''), h('span', { class: 'mn' }, h('span', null, id), schilder({ p: p.id, m: id }, kn))))); };
   q.oninput = draw; draw();
-  openModal({ title: 'Modelle von ' + p.name, body: h('div', null, q, list), buttons: [{ label: 'Abbrechen' }, { label: 'Übernehmen', primary: true, onClick: () => { p.models = [...p.models.filter(m => !ids.includes(m.id)), ...ids.filter(i => sel.has(i)).map(id => ({ id }))]; saveProviders(); redraw(); } }] });
+  openModal({ title: 'Modelle von ' + p.name, body: h('div', null, q, artFilter('', a => { filter = a; draw(); }), list), buttons: [{ label: 'Abbrechen' }, { label: 'Übernehmen', primary: true, onClick: () => { p.models = [...p.models.filter(m => !ids.includes(m.id)), ...ids.filter(i => sel.has(i)).map(id => { const alt = p.models.find(m => m.id === id), k = kn?.get(id); return { ...(alt || { id }), ...(k != null ? { kann: k } : {}) }; })]; saveProviders(); redraw(); } }] });
 }
 function settingsAppearance() {
   const st = S.settings, apply = () => { applyAppearance(); dSaveSettings(); };
