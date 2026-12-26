@@ -22,9 +22,25 @@ const part = async (n, f) => { for (let k = 0; k < 2; k++) try { return await f(
   console.log('TEST Hinweis', n, 'Versuch', k + 1, e.message.slice(0, 120), '| pid', pid0, '->', sh('adb shell pidof ' + P) || 'beendet'); grund();
   if (k) return ok(n, false, String(e.message)); try { ws.close(); } catch { /* zu */ } start(); await connect(); await wait(3000); } };
 const start = () => sh(`adb shell am start -W -n ${P}/.MainActivity`);
+/** Filmt den Kaltstart und misst die Helligkeit jedes Bildes: im dunklen Schema kein helles Bild, im hellen kein dunkles */
+async function startfilm() {
+  const { spawn } = require('child_process'); if (!sh('which ffmpeg')) try { execSync('sudo apt-get update -qq; sudo apt-get install -yqq ffmpeg', { stdio: 'ignore', timeout: 240000 }); } catch { /* fehlt unten */ }
+  const setze = t => ev(`S.settings.theme='${t}';await saveSettings();applyAppearance();await sleep(900);return document.documentElement.dataset.theme`), handy = async d => { sh('adb shell cmd uimode night ' + (d ? 'yes' : 'no')); await wait(2500); };
+  for (const [name, dunkel, t, soll] of [['dunkel-auto', 1, 'auto', 'dark'], ['hell-auto', 0, 'auto', 'light'], ['hell-dunkel', 0, 'dark', 'dark'], ['dunkel-hell', 1, 'light', 'light']]) await part('Start ' + name, async () => {
+    await handy(dunkel); const an = await setze(t); await wait(800); ws.onclose = null; ws.close(); sh('adb shell input keyevent 3'); await wait(1500); sh('adb shell am force-stop ' + P); await wait(2500);
+    const f = spawn('adb', ['shell', 'screenrecord --time-limit 9 --bit-rate 12000000 /sdcard/film.mp4'], { stdio: 'ignore' }), ende = new Promise(r => f.on('exit', r)); await wait(2500); start(); await ende; await wait(800); sh(`adb pull /sdcard/film.mp4 android/out/shot-film-${name}.mp4`);
+    const x = sh(`ffmpeg -v error -i android/out/shot-film-${name}.mp4 -an -vf "crop=iw:ih*0.5:0:ih*0.3,scale=16:-2,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-" -f null -`), l = [...x.matchAll(/pts_time:([\d.]+)\s+lavfi.signalstats.YAVG=([\d.]+)/g)].map(m => [+m[1], Math.round(m[2])]);
+    const ab = l.findIndex(z => Math.abs(z[1] - l[0][1]) > 4), app = l.slice(ab), schlecht = app.filter(z => (soll === 'dark' ? z[1] > 90 : z[1] < 150)); ok('Start ohne Blitz: ' + name, an === soll && ab > 0 && app.length > 0 && !schlecht.length, { an, bilder: l.length, vorher: l[0]?.[1], falsch: schlecht.slice(0, 6), verlauf: app.filter((z, i) => !i || Math.abs(z[1] - app[i - 1][1]) > 3).slice(0, 8) });
+    await connect(); await wait(1500); ok('Schema nach dem Start: ' + name, (await ev('return document.documentElement.dataset.theme')) === soll);
+  });
+  await part('Umschalten', async () => {
+    const jetzt = () => ev("await sleep(1200);return document.documentElement.dataset.theme+' '+getComputedStyle(document.body).backgroundColor"); await handy(0); await setze('auto'); const a = await jetzt(); await handy(1); const b = await jetzt(); await setze('light'); const c = await jetzt(); await setze('auto'); const d = await jetzt(); await handy(0); const e = await jetzt(); await setze('dark'); const f = await jetzt(); await setze('auto'); const g = await jetzt();
+    ok('Automatisch folgt dem Handy', /^light/.test(a) && /^dark/.test(b) && /^dark/.test(d) && /^light/.test(e) && /^light/.test(g), [a, b, d, e, g]); ok('Feste Wahl gilt immer', /^light/.test(c) && /^dark/.test(f), [c, f]); });
+}
 (async () => {
   for (let k = 1; ; k++) try { start(); await connect(); await wait(2500); await ev('return 1', 20000); break; }
     catch (e) { console.log('TEST Hinweis Start Versuch', k, e.message.slice(0, 100)); sh(`adb exec-out screencap -p > android/out/shot-0start${k}.png`); lage(); if (k === 3) throw e; try { ws.close(); } catch { /* zu */ } sh('adb shell am force-stop ' + P); await wait(3000); }
+  if (process.env.FILM) { await startfilm(); console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0); }
   ok('Start', await ev("return !!NATIVE&&S.providers.length>10&&!!document.querySelector('.composer')"), await ev('return NATIVE.version'));
   await part('Anbieter', async () => {
     await ev("S.providers.push({id:'mock',name:'Testserver',type:'openai',baseUrl:'http://10.0.2.2:8099/v1',apiKey:'geheim-123',enabled:true,models:[{id:'test-a'}]});S.settings.search.tavilyKey='tv-geheim';await saveProviders();await saveSettings();S.settings.defaultModel={p:'mock',m:'test-a'};await saveSettings();render()");

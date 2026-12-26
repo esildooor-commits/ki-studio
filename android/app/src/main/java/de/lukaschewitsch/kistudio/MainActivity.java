@@ -2,9 +2,12 @@ package de.lukaschewitsch.kistudio;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.app.UiModeManager;
 import android.content.*;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -77,7 +80,10 @@ public class MainActivity extends Activity {
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
         }
-        theme("#ffffff", false);
+        // Das Farbschema muss vor dem ersten Bild feststehen, sonst blitzt der Start im Dunkelmodus weiß
+        String schema = getPreferences(MODE_PRIVATE).getString("farbschema", "auto");
+        boolean night = night(getResources().getConfiguration()), dark = "dark".equals(schema) || (!"light".equals(schema) && night);
+        theme(dark ? "#1b1c1e" : "#ffffff", dark);
 
         WebSettings s = web.getSettings();
         net = new Net(s.getUserAgentString());
@@ -129,7 +135,26 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) { return pick(cb, p); }
         });
         shared = state == null ? getIntent() : null;
-        web.loadUrl(ORIGIN + "/index.html");
+        web.loadUrl(ORIGIN + "/index.html?dark=" + (dark ? 1 : 0) + "&night=" + (night ? 1 : 0));
+    }
+
+    private static boolean night(Configuration c) { return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        JSONObject o = new JSONObject();
+        put(o, "t", "night"); put(o, "v", night(c));
+        send(o);
+    }
+
+    /** Merkt sich das Farbschema für den nächsten Start. Ab Android 12 bekommt es auch das System, damit schon das Startbild passt. */
+    private void keepTheme(String t) {
+        SharedPreferences p = getPreferences(MODE_PRIVATE);
+        if (t.equals(p.getString("farbschema", null))) return;
+        p.edit().putString("farbschema", t).apply();
+        if (Build.VERSION.SDK_INT >= 31) try {
+            getSystemService(UiModeManager.class).setApplicationNightMode("dark".equals(t) ? UiModeManager.MODE_NIGHT_YES : "light".equals(t) ? UiModeManager.MODE_NIGHT_NO : UiModeManager.MODE_NIGHT_AUTO);
+        } catch (RuntimeException e) { Log.w(TAG, "Farbschema", e); }
     }
 
     // ---------- Nachrichten von der Oberfläche ----------
@@ -157,7 +182,7 @@ public class MainActivity extends Activity {
                 break;
             }
             case "ready": ready = true; deliver(); break;
-            case "theme": theme(m.getString("bg"), m.getBoolean("dark")); break;
+            case "theme": theme(m.getString("bg"), m.getBoolean("dark")); keepTheme(m.optString("theme", "auto")); break;
             case "copy": getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("KI-Studio", m.getString("v"))); break;
             case "save": save(m); break;
             case "busy": busy(m.getInt("n")); break;
@@ -275,6 +300,7 @@ public class MainActivity extends Activity {
 
     private void theme(String color, boolean dark) {
         int c = Color.parseColor(color);
+        getWindow().setBackgroundDrawable(new ColorDrawable(c));
         root.setBackgroundColor(c);
         if (web != null) web.setBackgroundColor(c);
         if (Build.VERSION.SDK_INT >= 30) {

@@ -11,6 +11,8 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Mein KI-Studio</title>
+<script>/* Vor dem ersten Bild: hell oder dunkel. Android sagt es in der Adresse, sonst gilt der Modus des Geräts. */
+{ const q = /[?&]dark=(\d)/.exec(location.search); document.documentElement.dataset.theme = (q ? q[1] === '1' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; }</script>
 <style>
 *{box-sizing:border-box;scrollbar-width:thin}
 :root{--accent:#00b96b;--fs:16px;--chat-fs:16px;--code-fs:13px;--lh:1.6;--ff:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;--content-w:820px;--rail-h:3.5rem}
@@ -500,7 +502,7 @@ const FONT_STACKS = {
 function applyAppearance() {
   const st = S.settings, root = document.documentElement;
   let theme = st.theme;
-  if (theme === 'auto') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (theme === 'auto') theme = (S.night ?? matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
   root.dataset.theme = theme;
   root.style.setProperty('--fs', st.uiFont + 'px');
   root.style.setProperty('--chat-fs', st.chatFont + 'px');
@@ -514,7 +516,7 @@ function applyAppearance() {
   root.style.setProperty('--content-w', { narrow: '640px', normal: '820px', wide: '1040px', full: '100%' }[st.contentWidth] || '820px');
   const m = document.querySelector('meta[name=theme-color]');
   if (m) m.content = theme === 'dark' ? '#1b1c1e' : '#ffffff';
-  NATIVE?.send({ t: 'theme', bg: theme === 'dark' ? '#1b1c1e' : '#ffffff', dark: theme === 'dark' });
+  NATIVE?.send({ t: 'theme', bg: theme === 'dark' ? '#1b1c1e' : '#ffffff', dark: theme === 'dark', theme: st.theme });
 }
 
 /* ===== Markdown (eigener, kleiner Renderer) ===== */
@@ -2204,6 +2206,9 @@ function startNative() {
 
 /* ===== Start ===== */
 async function init() {
+  // Dunkelmodus des Handys: beim Start aus der Adresse, danach meldet Android jede Änderung
+  { const q = /[?&]night=(\d)/.exec(location.search); if (q) S.night = q[1] === '1'; }
+  if (NATIVE) NATIVE.on.night = m => { S.night = m.v; if (S.settings && S.settings.theme === 'auto') applyAppearance(); };
   try { await loadAll(); } catch (e) { document.body.innerHTML = '<p style="padding:2rem;font-family:sans-serif">Speicher (IndexedDB) nicht verfügbar: ' + esc(e.message) + '</p>'; return; }
   applyAppearance();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.settings.theme === 'auto') applyAppearance(); });

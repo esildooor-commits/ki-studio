@@ -1,7 +1,10 @@
 <resources>
     <color name="ic_bg">#00B96B</color>
+    <!-- Gleiche Farben wie der Hintergrund in index.html, damit Startbild, Fenster und Seite ohne Sprung ineinander übergehen -->
+    <color name="grund">#FFFFFF</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/grund</item>
     </style>
 </resources>
