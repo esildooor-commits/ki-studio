@@ -146,6 +146,13 @@ h1,h2,h3,h4{margin:0}
 .marke::before,.marke::after{content:"";flex:1;border-top:1px dashed var(--bd)}
 .ueb{border-left:3px solid var(--accent);padding:.1rem 0 .1rem .8rem;margin:.6rem 0}
 .quellen{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;margin:.5rem 0}.quellen .chip{font-size:.78rem;padding:.22rem .6rem;max-width:100%}.quellen b{color:var(--accent)}
+/* Lange Texte brechen um, damit nichts aus dem Bild rutscht. Knöpfe daneben behalten ihre Breite. */
+body{overflow-wrap:break-word}
+.page h2,.page h3,.empty h2,.empty p,.card>*,.card .row>b,.badge,.think-body,.fund,.mtext,.mb p,.aliste .btn,.prov-detail>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.mrow>span{min-width:0}.mrow>.ib,.mrow>.dim.sm,.zeile>.ib,.zeile>.ic,.row>.sw,.row>.btn.sm,.row>.btn.primary{flex:none}
+.mchip>span,.mchip .mcn{min-width:0;overflow-wrap:anywhere}.mchip>button:last-child{flex:none}.lang{min-width:0;overflow-wrap:anywhere;text-align:left}.mb .field.row{flex-wrap:wrap}.checks input,.mrow>input{flex:none}
+.att.file,.mchip{max-width:100%;min-width:0}.att.file{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-h>span:first-child{min-width:0}.code-h>span:last-child{flex:none}
 /* Bereiche */
 input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .page-in .bkopf h2{margin:0}
@@ -216,12 +223,13 @@ textarea.inp{resize:vertical;min-height:7rem;line-height:1.45}
 .seg button.on{background:var(--accent);color:#fff}
 
 /* Modal */
-.mback{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:100;display:grid;place-items:center;padding:1rem}
+.mback{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:100;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:1rem}
 .modal{background:var(--bg);border-radius:1rem;width:min(30rem,100%);max-height:88dvh;display:flex;flex-direction:column;box-shadow:var(--shadow)}
 .modal.wide{width:min(46rem,100%)}
-.mh{display:flex;align-items:center;justify-content:space-between;padding:.7rem .8rem .5rem 1.1rem}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.7rem .8rem .5rem 1.1rem}
+.mh b{min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.mh .ib{flex:none}
 .mb{padding:0 1.1rem .6rem;overflow-y:auto;flex:1}
-.mf{display:flex;justify-content:flex-end;gap:.5rem;padding:.7rem 1.1rem 1rem}
+.mf{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem;padding:.7rem 1.1rem 1rem}
 .mlist{margin-top:.6rem;max-height:52dvh;overflow-y:auto}
 .mgroup{font-size:.75rem;color:var(--tx3);margin:.7rem 0 .2rem;text-transform:uppercase;letter-spacing:.04em}
 .mrow{display:flex;align-items:center;gap:.5rem;padding:.5rem .6rem;border-radius:.55rem;cursor:pointer;font-size:.92rem;overflow-wrap:anywhere}
@@ -291,15 +299,15 @@ input[type=color]{width:2rem;height:2rem;padding:0;border:0;background:none;bord
 .mchip{display:inline-flex;align-items:center;gap:.3rem;background:var(--bg2);border:1px solid var(--bd);border-radius:.5rem;padding:.2rem .3rem .2rem .6rem;font-size:.82rem}
 .mchip button{border:0;background:transparent;color:var(--tx3);padding:0 .25rem}
 .status{font-size:.85rem;margin-top:.4rem;white-space:pre-wrap}.status.ok{color:var(--accent)}.status.bad{color:var(--danger)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:.8rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.8rem}
 .card{border:1px solid var(--bd);border-radius:.9rem;padding:.9rem;background:var(--bg);display:flex;flex-direction:column;gap:.4rem}
 .card .em{font-size:1.8rem}
 .card .desc{color:var(--tx2);font-size:.85rem;flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .badges{display:flex;flex-wrap:wrap;gap:.25rem}
 .badge{background:var(--bg3);border-radius:.4rem;padding:.05rem .45rem;font-size:.7rem;color:var(--tx2)}
-.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.3rem}
-.checks label{display:flex;gap:.5rem;align-items:center;font-size:.88rem;padding:.2rem 0}
-.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.8rem;margin-top:1rem}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(13rem,100%),1fr));gap:.3rem}
+.checks label{min-width:0;overflow-wrap:anywhere;display:flex;gap:.5rem;align-items:center;font-size:.88rem;padding:.2rem 0}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.8rem;margin-top:1rem}
 .col{border:1px solid var(--bd);border-radius:.9rem;display:flex;flex-direction:column;min-width:0;background:var(--bg)}
 .col-h{padding:.55rem .8rem;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.88rem}
 .col-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2103,7 +2111,7 @@ function buildCompare() {
   const prompt = h('textarea', { class: 'inp', placeholder: 'Frage oder Aufgabe – geht an alle gewählten Modelle …', value: C.prompt, oninput: e => { C.prompt = e.target.value; } });
   const system = h('textarea', { class: 'inp', style: { minHeight: '4rem' }, placeholder: 'Optional: Systemprompt', value: C.system, oninput: e => { C.system = e.target.value; } });
   const chips = h('div', { class: 'mchips' });
-  const drawChips = () => { chips.innerHTML = ''; C.models.forEach(r => chips.append(h('span', { class: 'mchip' }, r.m + ' · ' + provName(r.p), h('button', { onclick: () => { C.models = C.models.filter(x => refKey(x) !== refKey(r)); drawChips(); } }, '✕')))); if (!C.models.length) chips.append(h('span', { class: 'dim sm' }, 'Noch keine Modelle gewählt.')); };
+  const drawChips = () => { chips.innerHTML = ''; C.models.forEach(r => chips.append(h('span', { class: 'mchip' }, h('span', null, r.m + ' · ' + provName(r.p)), h('button', { 'aria-label': 'Entfernen', onclick: () => { C.models = C.models.filter(x => refKey(x) !== refKey(r)); drawChips(); } }, '✕')))); if (!C.models.length) chips.append(h('span', { class: 'dim sm' }, 'Noch keine Modelle gewählt.')); };
   drawChips();
   const grid = h('div', { class: 'cmp' }); UI.cmpGrid = grid;
   const runBtn = h('button', { class: 'btn primary', onclick: () => (C.ctrl ? stopCompare() : runCompare()) }, 'Vergleichen'); UI.cmpBtn = runBtn;
@@ -2167,7 +2175,7 @@ function editAgent(a) {
   const name = h('input', { class: 'inp', value: d.name, placeholder: 'Name' });
   const emoji = h('input', { class: 'inp', value: d.emoji, style: { width: '4.5rem', textAlign: 'center' }, maxlength: 4 });
   const prompt = h('textarea', { class: 'inp', style: { minHeight: '10rem' }, value: d.prompt, placeholder: 'Systemprompt: Rolle, Regeln, Stil …' });
-  const modelBtn = h('button', { class: 'btn', onclick: () => pickModel({ current: d.model, onDone: r => { d.model = r; drawModel(); } }) });
+  const modelBtn = h('button', { class: 'btn lang', onclick: () => pickModel({ current: d.model, onDone: r => { d.model = r; drawModel(); } }) });
   const drawModel = () => { modelBtn.textContent = d.model ? d.model.m + ' · ' + provName(d.model.p) : 'Standardmodell verwenden'; };
   drawModel();
   const tempOut = h('span', { class: 'rv' }, d.temperature == null ? 'Standard' : d.temperature);

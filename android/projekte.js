@@ -200,7 +200,7 @@ Helfer: "import helfer"
     const prompt = h('textarea', { class: 'inp', style: { minHeight: '7rem' }, value: d.prompt, placeholder: 'Was soll der Agent in diesem Projekt immer wissen oder beachten?' });
     const where = h('div'), drawWhere = () => {
       where.innerHTML = ''; where.append(h('p', { class: 'dim sm' }, d.root ? 'Auf dem Handy: ' + d.folder + '. Bleibt erhalten, auch wenn du die App löschst.' : d.lost ? `Der Ordner „${d.lost}“ muss neu gewählt werden.` : 'In der App. Beim Löschen der App sind die Dateien weg.'),
-        h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { const r = await N.call('folder'); if (r) { d.root = r.root; d.folder = r.name; d.lost = ''; drawWhere(); } } }, d.root ? 'Anderen Ordner wählen' : 'Eigenen Ordner wählen'),
+        h('div', { class: 'row knoepfe' }, h('button', { class: 'btn sm', onclick: async () => { const r = await N.call('folder'); if (r) { d.root = r.root; d.folder = r.name; d.lost = ''; drawWhere(); } } }, d.root ? 'Anderen Ordner wählen' : 'Eigenen Ordner wählen'),
           d.root ? h('button', { class: 'btn sm', onclick: () => { d.root = null; d.folder = ''; drawWhere(); } }, 'In der App speichern') : null));
     }; drawWhere();
     const buttons = [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onClick: async () => {
