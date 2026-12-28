@@ -118,6 +118,7 @@ h1,h2,h3,h4{margin:0}
 .code pre code{background:none;padding:0;font-size:var(--code-fs);line-height:1.5;white-space:pre}
 .tbl{overflow-x:auto;margin:.6em 0}
 .txt table{border-collapse:collapse;font-size:.92em}
+.txt td ul{margin:0;padding-left:1.1em}.txt td li{margin:.15em 0}
 .txt th,.txt td{border:1px solid var(--bd);padding:.35em .7em;min-width:7em;overflow-wrap:normal;word-break:normal;hyphens:manual;vertical-align:top}
 .txt th{background:var(--bg2)}
 
@@ -588,7 +589,17 @@ function inline(s) {
   s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+?)__/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\n]+?)_(?![_\w])/g, '$1<em>$2</em>');
   s = s.replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
+  // Modelle mischen einfache HTML-Befehle ein, vor allem <br> in Tabellen. Nur diese hier, ohne Attribute, alles andere bleibt Text.
+  s = s.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+  for (let i = 0; i < 2; i++) s = s.replace(/&lt;(sub|sup|b|strong|i|em|u|s|small|mark|kbd)&gt;(.*?)&lt;\/\1&gt;/gi, (m, t, x) => `<${t.toLowerCase()}>${x}</${t.toLowerCase()}>`);
   return s.replace(/\u0001(\d+)\u0001/g, (m, i) => codes[i]);
+}
+/** Tabellenzelle: Zeilen aus <br>, mehrere Zeilen mit Strich oder Punkt davor werden eine Liste */
+function zelle(s) {
+  const z = s.split(/\s*<br\s*\/?>\s*/i).filter(Boolean), P = /^(?:[-–—•*·])\s+/; if (z.filter(x => P.test(x)).length < 2) return inline(s);
+  let out = '', liste = false;
+  for (const x of z) { const p = P.test(x); if (p !== liste) { out += p ? '<ul>' : '</ul>'; liste = p; } else if (!p && out) out += '<br>'; out += p ? `<li>${inline(x.replace(P, ''))}</li>` : inline(x); }
+  return out + (liste ? '</ul>' : '');
 }
 const isSep = l => l.includes('-') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l);
 const splitRow = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(s => s.trim());
@@ -634,7 +645,7 @@ function mdBlocks(text, blocks) {
       i += 2; let rows = '';
       while (i < L.length && L[i].trim() && L[i].includes('|')) {
         const cells = splitRow(L[i]);
-        rows += '<tr>' + head.map((_, k) => `<td${al[k] ? ` style="text-align:${al[k]}"` : ''}>${inline(cells[k] || '')}</td>`).join('') + '</tr>'; i++;
+        rows += '<tr>' + head.map((_, k) => `<td${al[k] ? ` style="text-align:${al[k]}"` : ''}>${zelle(cells[k] || '')}</td>`).join('') + '</tr>'; i++;
       }
       out += '<div class="tbl"><table><thead><tr>' + head.map((c, k) => `<th${al[k] ? ` style="text-align:${al[k]}"` : ''}>${inline(c)}</th>`).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
       continue;
@@ -2003,7 +2014,7 @@ let reading = false;
 function readAloud(t) {
   if (reading) { reading = false; return NATIVE.send({ t: 'hush' }); }
   reading = true;
-  NATIVE.send({ t: 'speak', v: t.replace(/```[\s\S]*?(```|$)/g, ' Codebeispiel. ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'Link').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>~|]/g, ' ').replace(/[ \t]+/g, ' ').trim() || 'Kein Text.' });
+  NATIVE.send({ t: 'speak', v: t.replace(/```[\s\S]*?(```|$)/g, ' Codebeispiel. ').replace(/<br\s*\/?>/gi, '. ').replace(/<\/?(sub|sup|b|strong|i|em|u|s|small|mark|kbd)>/gi, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'Link').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/[*_`#>~|]/g, ' ').replace(/[ \t]+/g, ' ').trim() || 'Kein Text.' });
 }
 function groupTurns(msgs) {
   const turns = []; let cur = null, frage = null;
