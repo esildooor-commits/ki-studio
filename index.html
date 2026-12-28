@@ -2428,8 +2428,12 @@ async function init() {
     if (b.dataset.act === 'copycode') copyText(text);
     else if (b.dataset.act === 'preview') openModal({ title: 'Vorschau', wide: true, body: h('iframe', { class: 'preview-frame', sandbox: 'allow-scripts', srcdoc: /^\s*<svg/i.test(text) ? '<body style="margin:0">' + text + '</body>' : text }) });
   });
-  document.addEventListener('focusin', e => { if (e.target.matches?.('.cbox textarea, .bereich textarea') && matchMedia('(max-width:820px)').matches) document.body.classList.add('kb'); });
-  document.addEventListener('focusout', e => { if (e.target.matches?.('.cbox textarea, .bereich textarea')) document.body.classList.remove('kb'); });
+  // Die untere Leiste weicht erst, wenn die Tastatur wirklich da ist. Beim Antippen selbst darf sich nichts verschieben, sonst trifft der Finger daneben.
+  let voll = innerHeight, breit = innerWidth; const tasten = () => {
+    const v = window.visualViewport, hoehe = Math.min(innerHeight, v ? Math.round(v.height * v.scale) : innerHeight); if (innerWidth !== breit) { breit = innerWidth; voll = hoehe; } voll = Math.max(voll, hoehe);
+    document.body.classList.toggle('kb', breit <= 820 && hoehe < voll - 120 && !!document.activeElement?.matches('.cbox textarea, .bereich textarea'));
+  };
+  addEventListener('resize', tasten); window.visualViewport?.addEventListener('resize', tasten); document.addEventListener('focusin', () => setTimeout(tasten, 150)); document.addEventListener('focusout', () => setTimeout(tasten, 150));
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'settings' && S.tab === 'about') render(); });
   const first = S.chats.find(c => c.messages.length);
   if (first) S.chatId = first.id;
