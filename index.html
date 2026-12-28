@@ -1484,9 +1484,9 @@ async function kurzfrage(system, text, { ref = hilfsModell(), onText, signal } =
   return out.trim();
 }
 /** Verbrauch je Tag und Modell, unabhängig von gelöschten Chats. Geschrieben wird gesammelt, nicht bei jeder Anfrage. */
-let offen = [];
+let offen = []; const SEIT = Date.now(); // ab hier zählt zaehlen(), Älteres steht in den Chats
 const nutzungSichern = debounce(async () => {
-  const l = offen; offen = []; const n = (await DB.get('kv', 'nutzung')) || { ab: l[0].ts, tage: {} };
+  const l = offen; offen = []; const n = (await DB.get('kv', 'nutzung')) || { ab: SEIT, tage: {} };
   for (const x of l) { const k = [tagVon(x.ts), x.p, x.m].join('|'), t = (n.tage[k] ||= [0, 0, 0, 0]); t[0]++; t[1] += x.in; t[2] += x.out; t[3] += x.cache; }
   await DB.put('kv', n, 'nutzung');
 }, 1500);
