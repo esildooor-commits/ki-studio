@@ -1394,7 +1394,8 @@ function buildSystem(agent, tools = []) {
   if (has('web_fetch')) s += '\n\nDu hast Internetzugriff' + (has('web_search') ? ': Suche mit web_search, lies wichtige Treffer mit web_fetch.' : ': Lies Webseiten mit web_fetch und suche mit wikipedia.') + ' Das gilt auch, wenn weiter oben im Chat etwas anderes steht. Nutze das bei aktuellen oder veränderlichen Themen (Nachrichten, Preise, Termine, Versionen, Vorschriften) und wenn du unsicher bist. Suche sparsam und gezielt: Meist genügen 2 bis 5 Abfragen. Geht es um viele Orte, Geräte oder Firmen, suche zuerst eine Übersicht, statt jedes einzeln abzufragen. Sobald du die Frage beantworten kannst, antworte, statt weiterzusuchen. Nenne die Quellen als Links.';
   return s.trim();
 }
-// Internet: Der Agent gibt vor, ob er ins Netz darf; mit der Weltkugel im Eingabefeld gilt es für den einzelnen Chat
+// Internet: In neuen Chats aus, mit der Weltkugel im Eingabefeld schaltet man es für den einzelnen Chat ein. Nur der Recherche-Agent startet damit, er braucht es für seine Aufgabe.
+const webStart = agentId => (agentId === 'research' ? null : false);
 const WEB_TOOLS = ['web_search', 'web_fetch', 'wikipedia'];
 const searchReady = () => { const s = S.settings.search; return !!({ tavily: s.tavilyKey, jina: s.jinaKey, searx: s.searxUrl })[s.provider]; };
 const webAllowed = () => !NATIVE || NATIVE.X.usable('web_search');
@@ -1540,9 +1541,9 @@ async function deleteMsgs(chat, ids) {
 function newChat(agentId) {
   const cur = curChat();
   agentId = agentId || NATIVE?.X.newAgent();
-  if (cur && !cur.messages.length) { if (NATIVE) cur.projectId = NATIVE.X.newId(); if (agentId) cur.agentId = agentId; S.view = 'chat'; S.panelOpen = false; render(); focusInput(); return cur; }
+  if (cur && !cur.messages.length) { if (NATIVE) cur.projectId = NATIVE.X.newId(); if (agentId) cur.agentId = agentId; cur.web = webStart(cur.agentId); S.view = 'chat'; S.panelOpen = false; render(); focusInput(); return cur; }
   const c = { id: uid(), title: 'Neuer Chat', projectId: NATIVE?.X.newId(), agentId: agentId || (cur && getAgent(cur.agentId).id) || S.agents[0].id, model: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
-  S.chats.unshift(c); S.chatId = c.id; S.view = 'chat'; S.panelOpen = false; S.stick = true; cleanupEmpty(); render(); focusInput(); return c;
+  c.web = webStart(c.agentId); S.chats.unshift(c); S.chatId = c.id; S.view = 'chat'; S.panelOpen = false; S.stick = true; cleanupEmpty(); render(); focusInput(); return c;
 }
 function cleanupEmpty() { S.chats = S.chats.filter(c => c.messages.length || c.id === S.chatId); }
 function openChat(id) { S.chatId = id; S.view = 'chat'; S.panelOpen = false; S.stick = true; cleanupEmpty(); render(); }
@@ -1686,7 +1687,7 @@ function render() {
   const app = $('#app'); app.innerHTML = '';
   app.append(buildRail());
   if (S.view === 'chat') {
-    if (!curChat()) { const c = S.chats[0]; if (c) S.chatId = c.id; else { const n = { id: uid(), title: 'Neuer Chat', agentId: S.agents[0].id, model: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] }; S.chats.unshift(n); S.chatId = n.id; } }
+    if (!curChat()) { const c = S.chats[0]; if (c) S.chatId = c.id; else { const n = { id: uid(), title: 'Neuer Chat', agentId: S.agents[0].id, web: webStart(S.agents[0].id), model: null, createdAt: Date.now(), updatedAt: Date.now(), messages: [] }; S.chats.unshift(n); S.chatId = n.id; } }
     app.append(buildChatPanel(), buildChatMain());
     if (S.panelOpen) app.append(h('div', { class: 'scrim', onclick: () => { S.panelOpen = false; render(); } }));
     renderMessages();
@@ -1720,7 +1721,7 @@ function renderChatList() {
   }
 }
 function pickAgent(chat) {
-  const m = openModal({ title: 'Agent wählen', body: h('div', { class: 'mlist' }, S.agents.map(a => h('div', { class: 'mrow' + (a.id === chat.agentId ? ' on' : ''), onclick: async () => { chat.agentId = a.id; await saveChat(chat); m.close(); render(); } }, h('span', null, a.emoji), h('span', null, a.name)))), buttons: [{ label: 'Agenten verwalten', onClick: () => { S.view = 'agents'; render(); } }, { label: 'Schließen' }] });
+  const m = openModal({ title: 'Agent wählen', body: h('div', { class: 'mlist' }, S.agents.map(a => h('div', { class: 'mrow' + (a.id === chat.agentId ? ' on' : ''), onclick: async () => { if (a.id === 'research' || (chat.agentId === 'research' && chat.web == null)) chat.web = webStart(a.id); chat.agentId = a.id; await saveChat(chat); m.close(); render(); } }, h('span', null, a.emoji), h('span', null, a.name)))), buttons: [{ label: 'Agenten verwalten', onClick: () => { S.view = 'agents'; render(); } }, { label: 'Schließen' }] });
 }
 async function toggleWeb(chat) {
   if (!webAllowed()) return toast('Internet ist aus: Einstellungen → Werkzeuge → Internet-Werkzeuge.');
@@ -1933,7 +1934,7 @@ async function runCompare() {
 }
 function stopCompare() { S.compare.ctrl?.abort(); }
 async function cmpToChat(r) {
-  const c = { id: uid(), title: S.compare.prompt.replace(/\s+/g, ' ').slice(0, 48), agentId: S.agents[0].id, model: r.ref, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+  const c = { id: uid(), title: S.compare.prompt.replace(/\s+/g, ' ').slice(0, 48), agentId: S.agents[0].id, web: webStart(S.agents[0].id), model: r.ref, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
   c.messages.push({ id: uid(), role: 'user', content: S.compare.prompt, ts: Date.now() }, { id: uid(), role: 'assistant', content: r.text, reasoning: r.reasoning, toolCalls: [], ts: Date.now(), model: r.ref, usage: r.usage, ms: r.ms });
   S.chats.unshift(c); await saveChat(c); S.chatId = c.id; S.view = 'chat'; render();
 }
