@@ -19,7 +19,7 @@ jobs:
       - name: Netzwerkteil testen
         run: mkdir -p /tmp/nt && javac -d /tmp/nt android/app/src/main/java/de/lukaschewitsch/kistudio/Net.java android/test/NetTest.java && java -cp /tmp/nt de.lukaschewitsch.kistudio.NetTest
       - name: Oberfläche testen
-        run: pip install -q playwright && CHROME=$(which google-chrome) BILDER=/tmp python3 android/test/oberflaeche.py | sed 's/^/TEST /'
+        run: pip install -q playwright && CHROME=$(which google-chrome) BILDER=/tmp python3 android/test/oberflaeche.py | sed 's/^/TEST /' && CHROME=$(which google-chrome) BILDER=/tmp python3 android/test/bereiche.py | sed 's/^/TEST /'
       - name: Python-Teil holen und testen
         run: |
           node android/python/holen.mjs && node android/python/test.mjs

@@ -30,7 +30,7 @@ with sync_playwright() as p:
     fertig=lambda:(g.wait_for_timeout(60),g.wait_for_function('!S.running.size',timeout=15000),g.wait_for_timeout(60)); letzte=lambda:ev('return curChat().messages.at(-1)')
     def senden(t): g.fill('.cbox textarea',t); g.click('.send')
     def datei(zeile,f):
-        g.click('[title="Datei oder Bild anhängen"]')
+        g.click('[title="Hinzufügen"]')
         with g.expect_file_chooser() as fc: g.click(f'.azeile:has(b:text-is("{zeile}"))')
         fc.value.set_files(os.path.join(D,f)); g.wait_for_function('S.pending.length>0',timeout=20000); g.wait_for_timeout(100)
     g.goto('http://127.0.0.1:8126/index.html'); g.wait_for_selector('.composer')
@@ -43,7 +43,7 @@ with sync_playwright() as p:
     g.click('.chead .chip >> nth=1'); g.wait_for_timeout(150); t=g.inner_text('.modal'); bild('1modelle'); ok('Zeichen in der Liste','Bild' in t and 'nur Text' in t and 'Bild: nicht bekannt' in t,t)
     g.click('.afilter >> text=Bild'); t=g.inner_text('.mlist'); ok('Filter Bild','super-vl' in t and 'deepseek-flash' in t and 'lightning' not in t and 'raetsel' not in t,t); g.click('.afilter >> text=Ton'); t=g.inner_text('.mlist'); bild('2ton'); ok('Filter ohne Treffer erklärt','Keines deiner Modelle versteht Tonaufnahmen' in t,t); g.click('.modal .mh .ib')
     # Gesperrtes Format
-    g.click('[title="Datei oder Bild anhängen"]'); g.wait_for_timeout(120); bild('3menue'); r=ev("return [...document.querySelectorAll('.azeile')].map(x=>[x.querySelector('b').textContent,x.classList.contains('aus')])"); ok('Menü sperrt Bild, Ton, Video',r==[['Foto oder Bild',True],['PDF',False],['Dokument oder Text',False],['Ton',True],['Video',True]],r)
+    g.click('[title="Hinzufügen"]'); g.wait_for_timeout(120); bild('3menue'); r=ev("return [...document.querySelectorAll('.azeile')].map(x=>[x.querySelector('b').textContent,x.classList.contains('aus')])"); ok('Menü sperrt Bild, Ton, Video',r==[['Foto oder Bild',True],['PDF',False],['Dokument oder Text',False],['Ton',True],['Video',True],['Vorlage',False],['Wissen',False],['Kontext leeren',False]],r)
     g.click('.azeile >> nth=0'); g.wait_for_timeout(120); bild('4wechsel'); ok('Nennt den Grund','nemotron-3.5-lightning-30b-a3b versteht keine Bilder' in g.inner_text('.modal'))
     with g.expect_file_chooser() as fc: g.click('.mrow:has-text("deepseek-flash")')
     fc.value.set_files(os.path.join(D,'foto.jpg')); g.wait_for_function('S.pending.length===1'); ok('Wechselt und öffnet die Auswahl',ev('return curChat().model.m')=='deepseek-flash'); senden('Was steht da?'); fertig(); ok('Bild geht an deepseek-flash',letzte()['content']=='Ich sehe: image_url' and LOG[-1][0]=='deepseek-flash',letzte())
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     LAGE['nvidia']='geht'; ev("curChat().model={p:'nvidia',m:'nvidia/nemotron-3.5-super-vl-120b-a12b'};render()"); senden('Und jetzt?'); fertig(); ok('Störung vorbei, Hinweis weg',letzte()['content']=='Ich sehe: image_url' and ev("return !getProv('nvidia').stoerung"),letzte())
     # Unbekanntes Modell lernt
     for mo,soll in (('raetsel-1',False),('raetsel-2',True)):
-        ev(f"newChat();curChat().model={{p:'c_x',m:'{mo}'}};render()"); g.click('[title="Datei oder Bild anhängen"]'); u='Probier es einfach' in g.inner_text('.azeile >> nth=0'); g.click('.modal .mh .ib'); datei('Foto oder Bild','foto.jpg'); senden('Hallo'); fertig(); m=letzte(); ok('Unbekanntes Modell gelernt: '+mo,u and ev(f"return kann({{p:'c_x',m:'{mo}'}},'b')")==soll and (m['content']=='Ich sehe: image_url' if soll else 'raetsel-1 versteht keine Bilder' in m.get('error','')),m)
+        ev(f"newChat();curChat().model={{p:'c_x',m:'{mo}'}};render()"); g.click('[title="Hinzufügen"]'); u='Probier es einfach' in g.inner_text('.azeile >> nth=0'); g.click('.modal .mh .ib'); datei('Foto oder Bild','foto.jpg'); senden('Hallo'); fertig(); m=letzte(); ok('Unbekanntes Modell gelernt: '+mo,u and ev(f"return kann({{p:'c_x',m:'{mo}'}},'b')")==soll and (m['content']=='Ich sehe: image_url' if soll else 'raetsel-1 versteht keine Bilder' in m.get('error','')),m)
     # Andere Formate
     ev("newChat();curChat().model={p:'c_x',m:'raetsel-2'};getProv('c_x').models[1].selbst={t:true,v:true};render()"); datei('Ton','ton.m4a'); senden('Was hörst du?'); fertig(); a=[p for p in LOG[-1][1]['messages'][-1]['content'] if p['type']=='input_audio']; d=base64.b64decode(a[0]['input_audio']['data']) if a else b''; ok('M4A wird zu WAV',letzte()['content']=='Ich sehe: input_audio' and d[:4]==b'RIFF' and 60000<len(d)<70000 and a[0]['input_audio']['format']=='wav',(len(d),letzte()))
     datei('Video','film.mp4'); senden('Und hier?'); fertig(); ok('Video geht mit',letzte()['content']=='Ich sehe: input_audio,video_url',letzte()); bild('9medien')
