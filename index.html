@@ -320,8 +320,11 @@ input[type=color]{width:2rem;height:2rem;padding:0;border:0;background:none;bord
   .mob{display:inline-grid}
   .msgs{padding:.2rem .75rem 1rem}
   .composer{padding:.2rem .6rem .5rem}
-  .turn{gap:.5rem}
-  .av{width:1.8rem;height:1.8rem;font-size:.9rem}
+  /* Bild und Name in einer eigenen Zeile, darunter Frage und Antwort über die volle Breite */
+  .turn{display:block;position:relative}
+  .av{width:1.8rem;height:1.8rem;font-size:.9rem;position:absolute;left:0;top:0}
+  .turn .tn{gap:0 .5rem;min-height:1.8rem;padding-left:2.3rem;margin-bottom:.4rem;align-items:center}
+  .turn .acts{margin-left:-.4rem}
   .prov{flex-direction:column}
   .prov-list{width:100%;flex-direction:row;overflow-x:auto;padding-bottom:.3rem}
   .prow{flex:none}
