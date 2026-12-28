@@ -38,9 +38,28 @@ async function startfilm() {
     const jetzt = () => ev("await sleep(1200);return document.documentElement.dataset.theme+' '+getComputedStyle(document.body).backgroundColor"); await handy(0); await setze('auto'); const a = await jetzt(); await handy(1); const b = await jetzt(); await setze('light'); const c = await jetzt(); await setze('auto'); const d = await jetzt(); await handy(0); const e = await jetzt(); await setze('dark'); const f = await jetzt(); await setze('auto'); const g = await jetzt();
     ok('Automatisch folgt dem Handy', /^light/.test(a) && /^dark/.test(b) && /^dark/.test(d) && /^light/.test(e) && /^light/.test(g), [a, b, d, e, g]); ok('Feste Wahl gilt immer', /^light/.test(c) && /^dark/.test(f), [c, f]); });
 }
+/** Tippt ins Eingabefeld und prüft, dass es den Fokus behält und über der Tastatur steht */
+async function tastatur(n, vorher = "S.draft='';newChat('default')") {
+  await ev(vorher); await wait(1500);
+  const y = await ev("if(!window.__E){window.__E=[];for(const t of ['focusin','focusout','touchstart','mousedown','click','resize'])addEventListener(t,e=>__E.push(t+' '+(e.target.tagName||'Fenster')+' '+Math.round(performance.now())),true);const r=render;window.render=function(){__E.push('render '+Math.round(performance.now()));return r.apply(this,arguments)}}__E.length=0;const b=UI.ta.getBoundingClientRect();return [b.x+60,b.y+b.height/2,devicePixelRatio,screen.height,innerHeight,document.activeElement.tagName,document.hasFocus(),Math.round(performance.now())]");
+  const top = Math.round((y[3] - y[4] - 24) * y[2]), z = sh("adb shell dumpsys window | grep -E 'mCurrentFocus' | head -1"); // Statusleiste, ohne die 24 Punkte der Gestenleiste
+  sh(`adb shell input tap ${Math.round(y[0] * y[2])} ${Math.round(y[1] * y[2]) + top}`); await wait(5000);
+  const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName,document.body.className]"), im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1");
+  const gut = r[2] === 'TEXTAREA' && r[0] < y[4] - 150 && r[1] <= r[0]; ok(n, gut, { r, im, top, y }); if (!gut) { console.log('TEST-TASTE', z, JSON.stringify(await ev('return __E.slice(-40)'))); sh(`adb exec-out screencap -p > android/out/shot-taste${bad}.png`); }
+  return gut;
+}
 (async () => {
   for (let k = 1; ; k++) try { start(); await connect(); await wait(2500); await ev('return 1', 20000); break; }
     catch (e) { console.log('TEST Hinweis Start Versuch', k, e.message.slice(0, 100)); sh(`adb exec-out screencap -p > android/out/shot-0start${k}.png`); lage(); if (k === 3) throw e; try { ws.close(); } catch { /* zu */ } sh('adb shell am force-stop ' + P); await wait(3000); }
+  if (process.env.TASTATUR) {
+    sh('adb shell settings put secure show_ime_with_hard_keyboard 1'); const zu = async () => { sh('adb shell input keyevent 4'); await wait(1500); };
+    for (let k = 1; k <= 4; k++) {
+      await tastatur(`neuer Chat ${k}`); await zu(); await tastatur(`nach render ${k}`, "S.view='chat';S.draft='';render()"); await zu();
+      await tastatur(`nach Thema ${k}`, `S.view='settings';S.tab='appearance';S.settings.theme='${k % 2 ? 'dark' : 'light'}';applyAppearance();render();await sleep(800);S.draft='';newChat('default')`); await zu();
+      await tastatur(`nach Übersetzer ${k}`, "geheZu('uebersetzen');await sleep(700);S.draft='';newChat('default')"); await zu(); start(); await wait(800);
+    }
+    console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0);
+  }
   if (process.env.FILM) { await startfilm(); console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0); }
   ok('Start', await ev("return !!NATIVE&&S.providers.length>10&&!!document.querySelector('.composer')"), await ev('return NATIVE.version'));
   await part('Anbieter', async () => {
@@ -121,7 +140,7 @@ async function startfilm() {
     start(); await wait(800); const back = async () => { sh('adb shell input keyevent 4'); await wait(900); };
     let r = await ev("return document.querySelectorAll('script[src*=bereiche]').length"); ok('Bereiche beim Start nicht geladen', r === 0, r);
     r = await ev("geheZu('start');await sleep(300);const n=document.querySelectorAll('.kachel').length;[...document.querySelectorAll('.kachel')].find(k=>/Übersetzer/.test(k.textContent)).click();for(let i=0;i<100&&!document.querySelector('.inp.gross');i++)await sleep(30);S.settings.uebersetzModell={p:'mock',m:'test-a'};S.settings.helferModell={p:'mock',m:'test-a'};const u=await bereich('uebersetzen'),t=await u.uebersetzen('Guten Tag','Russisch');return {n,t:typeof t==='string'?t:JSON.stringify(t)}"); ok('Übersetzer', r.n >= 9 && /Wört7/.test(r.t), r);
-    r = await ev(`const c=newChat('office');await runTool({name:'run_python',args:{code:"import helfer\\nhelfer.excel('Werte.xlsx', {'Prüfung': [['Anlage','Isolationswiderstand'],['Verteiler UV7','250 MOhm']]})\\np=helfer.pdf()\\np.write(8,'Allgemeine Angaben zum Lager.')\\np.add_page()\\np.write(8,'Die Hebebühne im Lager hat einen Riss am Schutzleiter.')\\np.output('Bericht.pdf')"}},undefined,curChat());const R=NATIVE.X.rootOf(curChat()),f=async n=>new File([NATIVE.bytes(await NATIVE.call('read',{root:R,path:n}))],n);const w=await bereich('wissen'),b=await w.neueBasis('Prüfungen');for(const n of ['Werte.xlsx','Bericht.pdf'])await w.ablegen(b.id,n,await w.lesen(await f(n)));const s=async q=>(await w.suchen([b.id],q)).map(x=>x.name+'|'+(x.s||'')+'|'+x.t.slice(0,90));return {x:await s('Isolationswiderstand Verteiler UV7'),p:await s('Was ist mit der Hebebühne?'),id:b.id}`); ok('Wissen liest Excel und PDF', /^Werte\.xlsx.*UV7/s.test(r.x[0] || '') && /^Bericht\.pdf\|2\|.*Hebeb/s.test(r.p[0] || ''), r);
+    r = await ev(`const c=newChat('office');await runTool({name:'run_python',args:{code:"import helfer\\nhelfer.excel('Werte.xlsx', {'Prüfung': [['Anlage','Isolationswiderstand'],['Verteiler UV7','250 MOhm']]})\\np=helfer.pdf()\\np.write(8,'Allgemeine Angaben zum Lager.')\\np.add_page()\\np.write(8,'Die Hebebühne im Lager hat einen Riss am Schutzleiter.')\\np.output('Bericht.pdf')"}},undefined,curChat());const R=NATIVE.X.rootOf(curChat()),f=async n=>new File([NATIVE.bytes(await NATIVE.call('read',{root:R,path:n}))],n);const w=await bereich('wissen'),b=await w.neueBasis('Prüfungen');for(const n of ['Werte.xlsx','Bericht.pdf'])await w.ablegen(b.id,n,await w.lesen(await f(n)));const s=async q=>(await w.suchen([b.id],q)).map(x=>x.name+'|'+(x.s||'')+'|'+x.t.slice(0,140));return {x:await s('Isolationswiderstand Verteiler UV7'),p:await s('Was ist mit der Hebebühne?'),id:b.id}`); ok('Wissen liest Excel und PDF', /^Werte\.xlsx.*UV7/s.test(r.x[0] || '') && /^Bericht\.pdf\|2\|.*Hebeb/s.test(r.p[0] || ''), r);
     r = await ev(`newChat();const c=curChat();c.model={p:'mock',m:'test-a'};c.wissen=['${r.id}'];render();S.draft='Welche Hebebühne hat einen Riss?';doSend();while(!S.running.size)await sleep(20);while(S.running.size)await sleep(50);const L=await(await fetch('http://10.0.2.2:8099/log')).json();return {b:/Auszüge aus meinen/.test(L.body)&&/Riss am Schutzleiter/.test(L.body),q:document.querySelector('.quellen')?.textContent,e:c.messages.at(-1).error}`); ok('Frage an eigene Dokumente', r.b && /Bericht\.pdf/.test(r.q) && !r.e, r); sh('adb exec-out screencap -p > android/out/shot-9wissen.png');
     r = await ev("await regenerate(curChat(),{p:'mock',m:'test-b'});const m=curChat().messages;return {f:document.querySelector('.fass')?.textContent,m:m.at(-1).model.m}"); ok('Zweites Modell antwortet, erste Antwort bleibt', /2\/2/.test(r.f) && r.m === 'test-b', r);
     await ev("geheZu('wissen');for(let i=0;i<60&&!document.querySelector('.page-in .zeile');i++)await sleep(30);document.querySelector('.page-in .zeile').click();await sleep(300);return 1"); const wo = () => ev("return S.view+'|'+(document.querySelector('.page h2')?.textContent||'')"), weg = [await wo()]; for (let i = 0; i < 3; i++) { await back(); weg.push(await wo()); } ok('Zurück-Taste geht Schritt für Schritt', /^wissen\|.*Prüfungen/.test(weg[0]) && /^wissen\|Wissen/.test(weg[1]) && /^start\|/.test(weg[2]) && /^chat\|/.test(weg[3]), weg);
@@ -135,11 +154,7 @@ async function startfilm() {
   start(); await wait(2500); const shot = n => sh(`adb exec-out screencap -p > android/out/shot-${n}.png`);
   await ev("S.view='chat';render()"); await wait(800); shot('1chat'); await ev("S.view='settings';S.tab='providers';S.provSel='nvidia';render()"); await wait(800); shot('2anbieter'); await ev("S.tab='appearance';S.settings.theme='dark';applyAppearance();render()"); await wait(800); shot('3dunkel');
   sh('adb shell settings put secure show_ime_with_hard_keyboard 1');
-  await ev("S.draft='';newChat('default')"); await wait(1500);
-  const y = await ev("const b=UI.ta.getBoundingClientRect();return [b.x+60,b.y+b.height/2,devicePixelRatio,screen.height,innerHeight]");
-  const top = Math.round((y[3] - y[4] - 24) * y[2]); // Statusleiste, ohne die 24 Punkte der Gestenleiste
-  sh(`adb shell input tap ${Math.round(y[0] * y[2])} ${Math.round(y[1] * y[2]) + top}`); await wait(5000); shot('4tastatur');
-  { const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName]"); const im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1"); ok('Eingabe ueber der Tastatur', r[0] < y[4] - 150 && r[1] <= r[0], { r, im, top, y }); }
+  await tastatur('Eingabe ueber der Tastatur'); shot('4tastatur');
   console.log(sh(`adb logcat -d | grep -E 'FATAL|KIStudio|E AndroidRuntime' | cut -c1-220 | tail -15 | sed 's/^/TEST-LOG /'`));
   console.log(sh(`adb logcat -d -b events | grep -E 'am_(kill|proc_died|crash|anr)' | grep ${P} | cut -c1-260 | sed 's/^/TEST-ENDE /'`));
   // Zuletzt, weil der Videodecoder den Emulator selbst mitreißen kann: Ton und Video wirklich abspielen
