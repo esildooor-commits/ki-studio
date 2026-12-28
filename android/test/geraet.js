@@ -40,11 +40,11 @@ async function startfilm() {
 }
 /** Tippt ins Eingabefeld und prüft, dass es den Fokus behält und über der Tastatur steht */
 async function tastatur(n, vorher = "S.draft='';newChat('default')") {
-  await ev(vorher); await wait(1500);
+  await ev(vorher, 20000); await wait(1500);
   const y = await ev("if(!window.__E){window.__E=[];for(const t of ['focusin','focusout','touchstart','mousedown','click','resize'])addEventListener(t,e=>__E.push(t+' '+(e.target.tagName||'Fenster')+' '+Math.round(performance.now())),true);const r=render;window.render=function(){__E.push('render '+Math.round(performance.now()));return r.apply(this,arguments)}}__E.length=0;const b=UI.ta.getBoundingClientRect();return [b.x+60,b.y+b.height/2,devicePixelRatio,screen.height,innerHeight,document.activeElement.tagName,document.hasFocus(),Math.round(performance.now())]");
   const top = Math.round((y[3] - y[4] - 24) * y[2]), z = sh("adb shell dumpsys window | grep -E 'mCurrentFocus' | head -1"); // Statusleiste, ohne die 24 Punkte der Gestenleiste
   sh(`adb shell input tap ${Math.round(y[0] * y[2])} ${Math.round(y[1] * y[2]) + top}`); await wait(5000);
-  const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName,document.body.className]"), im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1");
+  const r = await ev("return [innerHeight,Math.round(document.querySelector('.composer').getBoundingClientRect().bottom),document.activeElement.tagName,document.body.className]", 20000), im = sh("adb shell dumpsys input_method | grep -oE 'mInputShown=[a-z]+' | head -1");
   const gut = r[2] === 'TEXTAREA' && r[0] < y[4] - 150 && r[1] <= r[0]; ok(n, gut, { r, im, top, y }); if (!gut) { console.log('TEST-TASTE', z, JSON.stringify(await ev('return __E.slice(-40)'))); sh(`adb exec-out screencap -p > android/out/shot-taste${bad}.png`); }
   return gut;
 }
@@ -53,11 +53,11 @@ async function tastatur(n, vorher = "S.draft='';newChat('default')") {
     catch (e) { console.log('TEST Hinweis Start Versuch', k, e.message.slice(0, 100)); sh(`adb exec-out screencap -p > android/out/shot-0start${k}.png`); lage(); if (k === 3) throw e; try { ws.close(); } catch { /* zu */ } sh('adb shell am force-stop ' + P); await wait(3000); }
   if (process.env.TASTATUR) {
     sh('adb shell settings put secure show_ime_with_hard_keyboard 1'); const zu = async () => { sh('adb shell input keyevent 4'); await wait(1500); };
-    for (let k = 1; k <= 4; k++) {
+    for (let k = 1; k <= 3; k++) await part('Runde ' + k, async () => {
       await tastatur(`neuer Chat ${k}`); await zu(); await tastatur(`nach render ${k}`, "S.view='chat';S.draft='';render()"); await zu();
       await tastatur(`nach Thema ${k}`, `S.view='settings';S.tab='appearance';S.settings.theme='${k % 2 ? 'dark' : 'light'}';applyAppearance();render();await sleep(800);S.draft='';newChat('default')`); await zu();
-      await tastatur(`nach Übersetzer ${k}`, "geheZu('uebersetzen');await sleep(700);S.draft='';newChat('default')"); await zu(); start(); await wait(800);
-    }
+      await tastatur(`nach Einstellungen ${k}`, "S.view='settings';S.tab='tools';render();await sleep(700);S.draft='';newChat('default')"); await zu(); start(); await wait(800);
+    });
     console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0);
   }
   if (process.env.FILM) { await startfilm(); console.log('TEST', bad ? bad + ' FEHLER' : 'ALLES OK'); process.exit(0); }

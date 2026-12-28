@@ -32,6 +32,11 @@ jobs:
           mkdir -p out && cp app/build/outputs/apk/release/app-release-unsigned.apk out/unsigniert.apk && cp app/build/outputs/apk/pruefung/app-pruefung.apk out/pruefung.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/3[5-9].* | sort -V | tail -1); cp $BT/lib/apksigner.jar out/; ls -l out/unsigniert.apk | awk '{print "TEST Groesse", $5}'; $BT/zipalign -c -P 16 4 out/unsigniert.apk && echo 'TEST ausgerichtet'
           $BT/aapt2 dump badging out/unsigniert.apk | grep -E '^package|permission' | sed 's/^/TEST /'
+      - name: Vorige Version zum Vergleich bauen
+        if: hashFiles('android/test/nurTastatur') != ''
+        run: |
+          git fetch -q --depth 1 origin 5eada5ce521a86642f5abbabd625efae7d7789bb || git fetch -q --unshallow; git worktree add -q /tmp/alt $(git rev-parse 5eada5c); cp -r android/py /tmp/alt/android/
+          cd /tmp/alt/android && gradle --no-daemon -q :app:assemblePruefung && cp app/build/outputs/apk/pruefung/app-pruefung.apk "$GITHUB_WORKSPACE/android/out/alt.apk"
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
